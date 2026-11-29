@@ -50,6 +50,12 @@ window.gk2DismissibleDialog = function (dialog, label) {
         location.assign(url.href);
     }
 
+    window.gk2SyncStatusText = function () {
+        const status=auth()?.sharedDirectory && window.gk2TeacherGradeSyncStatus?.();
+        if(status) return status.held ? '有 '+status.held+' 项仅存本机'+(status.pending?'；待上传 '+status.pending+' 项':'') : status.pending ? '待上传 '+status.pending+' 项' : status.state==='healthy' ? '已上传' : status.state==='error' ? status.error || '上传异常' : '正在核对上传状态';
+        const sync=window.app?.sync,state=sync?.connectionStatus?.().state;
+        return ({healthy:'已上传',pending:'待上传',busy:'上传核对中',paused:'仅本机',error:'上传异常'})[state];
+    };
     window.gk2OpenAccount = function () {
         const identity = auth();
         if (!identity) return;
@@ -63,14 +69,16 @@ window.gk2DismissibleDialog = function (dialog, label) {
         dialog.querySelector('.gk2-account-mode').hidden = !testing;
         dialog.querySelector('[data-account-teachers]').hidden = teacher;
         dialog.querySelector('[data-account-status]').dataset.state = testing ? 'test' : lamp.dataset.state;
-        dialog.querySelector('[data-account-status]').textContent = ({
-            healthy: '已同步', pending: '待确认', paused: '仅本机', busy: '同步中', error: '异常'
+        dialog.querySelector('[data-account-status]').textContent = window.gk2SyncStatusText?.() || ({
+            healthy: '已上传', pending: '待上传', paused: '仅本机', busy: '同步中', error: '异常'
         })[lamp.dataset.state] || '仅本机';
-        dialog.querySelector('[data-account-id]').textContent = identity.loginId ? '教师 ID：' + identity.loginId : '';
+        dialog.querySelector('[data-account-id]').textContent = identity.loginId ? '教师 ID：••••（当前用作登录凭据，请勿分享）' : '';
         dialog.showModal();
     };
 
     window.addEventListener('load', () => {
+        const renderLamp=window.gk2RenderCloudLamp;
+        window.gk2RenderCloudLamp=()=>{renderLamp?.();const status=document.querySelector('#gk2-account-dialog [data-account-status]');if(status){status.textContent=window.gk2SyncStatusText() || '仅本机';status.dataset.state=document.getElementById('gk2-cloud-lamp')?.dataset.state || 'paused';}};
         const dialog = document.createElement('dialog');
         dialog.id = 'gk2-account-dialog';
         dialog.className = 'gk2-sync-dialog gk2-settings-surface';

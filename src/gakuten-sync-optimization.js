@@ -7,18 +7,12 @@
     const online = () => navigator.onLine !== false;
     const render = () => window.gk2RenderCloudLamp?.();
 
-    // Match the deployed gakuten-merge.js rule. Recalculate only when BOTH
-    // inputs have internally consistent derived totals; retain historical totals.
+    // Recompute only records explicitly marked as detail-derived. Historical totals stay intact.
     Sync.prototype._mergeDerivedTotal = function (a, b, out) {
-        const own = (o, k) => Object.prototype.hasOwnProperty.call(o || {}, k);
-        const derived = r => !r.examAbsent && Number.isFinite(r.total) &&
-            Object.values(r.details || {}).every(Number.isFinite) &&
-            Math.abs(Object.values(r.details || {}).reduce((n, v) => n + v, 0) - r.total) < 0.011 &&
-            (r._totalMode === 'details-v1' || own(r._fieldTs, '__total'));
-        if (!out.examAbsent && derived(a) && derived(b)) {
-            out.total = Math.round((Object.values(out.details).reduce((n, v) => n + v, 0) + Number.EPSILON) * 100) / 100;
-            out._totalMode = 'details-v1';
-            out._fieldTs.__total = Math.max(Number(out._fieldTs.__total) || 0, ...Object.keys(out.details).map(f => Number(out._fieldTs[f]) || 0));
+        if (!out.examAbsent && out._totalMode === 'details-v1') {
+            const exam=this.store.state.data.exams.find(exam=>exam.id===out.examId);
+            const fields=exam?.types?.map(type=>type.name) || Object.keys(out.details || {});
+            out.total=Math.round((fields.reduce((sum,name)=>sum+(Number.isFinite(out.details?.[name])?out.details[name]:0),0)+Number.EPSILON)*100)/100;
         }
     };
 
@@ -121,16 +115,17 @@
         if (this.isPulling) throw Error('正在读取，请稍后再上传');
         if (['students', 'exams', 'examTemplates'].some(k => merged.data[k].some(r => String(r.id).startsWith('demo-')))) throw Error('演示数据禁止上传');
         window.gk2ValidateCloud(merged);
+        const operationId=this.store.deviceId+':upload:'+crypto.randomUUID();
         const payload = {
             groupId: this.groupId, ts: merged.ts, last_synced_at: delta.last_synced_at || 0,
-            operationId: delta.operationId, data: { ...merged.data, __deleted: merged.deleted },
+            operationId, data: { ...merged.data, __deleted: merged.deleted },
             deleted: merged.deleted, syncMeta: merged.syncMeta
         };
         const ack = await this._legacyRequest('POST', payload);
         // A peer's fields and the server timestamp can differ from the request.
         // Validate the authoritative snapshot AND exact operation receipt.
         if (ack.success !== true || ack.project !== this.groupId || ack.acceptedPayloadTs !== payload.ts ||
-            ack.acknowledgedOperationId !== delta.operationId || !Number.isSafeInteger(ack.revision) ||
+            ack.acknowledgedOperationId !== operationId || !Number.isSafeInteger(ack.revision) ||
             ack.revision <= this._responseRevision || ack.data?.groupId !== this.groupId || ack.data.ts < payload.ts) {
             throw Error('云端未确认本次操作，修改仍在待同步队列');
         }

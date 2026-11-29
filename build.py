@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import re
 import shutil
+from release_review import core_fixes, comparison_fixes
 
 ROOT = Path(__file__).resolve().parent
 
@@ -491,7 +492,7 @@ def build(destination):
     core = core.replace(
         '            return { Store, Sync, UI };',
         '\n'.join((ROOT / 'src' / name).read_text() for name in (
-            'interaction-optimizations.js', 'shared-roster.js', 'shared-roster-ui.js', 'shared-teacher-grades.js', 'personal-exam-templates.js', 'shared-exam-templates.js'
+            'release-total-choice.js', 'release-import.js', 'release-score-keys.js', 'interaction-optimizations.js', 'shared-roster.js', 'shared-roster-ui.js', 'shared-teacher-grades.js', 'personal-exam-templates.js', 'shared-exam-templates.js'
         )) + '\n            return { Store, Sync, UI };',
         1,
     )
@@ -531,6 +532,13 @@ def build(destination):
     core = core.replace(total_anchor, '  this._mergeDerivedTotal(a,b,out);\n' + total_anchor, 1)
     features_path = re.search(r'assets/app/features\.[a-f0-9]+\.js', html)[0]
     features = (ROOT / features_path).read_text()
+    import_start=features.index('/* Stage an existing-exam import before changing data.')
+    import_end=features.index('\n})();',import_start)+len('\n})();')
+    old_import=features[import_start:import_end]
+    if features.count(old_import) != 1:
+        raise RuntimeError('Production import module anchor changed')
+    features = features.replace(old_import, '', 1)
+
     class_labels = "interval:0,hideOverlap:false,...(isBox?{formatter:value=>value==='年级整体'?value:String(value).replace(' · ','\\n')}:{})"
     if features.count(class_labels) != 1:
         raise RuntimeError('Class comparison label anchor changed')
@@ -637,7 +645,7 @@ def build(destination):
     features = features.replace("lamp.className='gk2-cloud-lamp';", "lamp.className='gk2-cloud-lamp gk2-account-avatar';")
     features = features.replace("lamp.onclick=async()=>{if(sync._lampActive||sync.isPulling||sync.isPushing)return;if(!sync.isEnabled()||['pending','error'].includes(sync.connectionStatus().state)){window.gk2OpenSyncStatus();return;}await sync.manualSync();};", "lamp.onclick=window.gk2OpenAccount;")
     features = features.replace("lamp.setAttribute('aria-label','数据保存与同步状态')", "lamp.setAttribute('aria-label','账号与云同步')")
-    features = features.replace("tooltip.textContent=text;", "tooltip.textContent=window.gk2ReleaseTest ? '测试模式 · 仅保存到本机' : text;", 1)
+    features = features.replace("tooltip.textContent=text;", "tooltip.textContent=window.gk2ReleaseTest ? '测试模式 · 仅保存到本机' : (window.gk2SyncStatusText?.() || text);", 1)
     features = features.replace("$('.sidebar-logout-link').addEventListener", "$('.sidebar-logout-link')?.addEventListener", 1)
     features = features.replace("const active = container.querySelector('.analysis-tab.active');",
                                 """const active = container.querySelector(container.matches('.gk2-roster-switch') ? '[aria-pressed="true"]' : '.analysis-tab.active');""", 1)
@@ -646,7 +654,7 @@ def build(destination):
     features = features[:sync_start] + (ROOT / 'src/release-sync-dialog.js').read_text() + '\n' + features[sync_end:]
     old_status = "const update=()=>{const meta=window.app.store.state.syncMeta;status.textContent=!sync.isEnabled()?'云同步已关闭，数据保存在本机。':meta.lastError?'同步异常：'+meta.lastError:sync._lampActive?'正在读取或写入云端数据…':'云同步正常'+(meta.lastPulledAt?' · 最近读取 '+new Date(meta.lastPulledAt).toLocaleString():'');};"
     old_status = old_status.replace("'云同步正常'+(meta.lastPulledAt?", "(sync.connectionStatus().state==='pending'?'已保存到本机，等待云端同步':'云端已确认')+(meta.lastPulledAt?")
-    new_status = "const update=()=>{const meta=window.app.store.state.syncMeta,teacher=window.__gakutenAuth?.getAuth()?.teacherId&&window.gk2TeacherGradeSyncStatus?.(),enabled=window.gk2CloudSyncEnabled?.()??sync.isEnabled(),state=teacher?.state||sync.connectionStatus().state,error=teacher?teacher.error:meta.lastError,pending=teacher?teacher.pending>0:state==='pending',busy=teacher?.busy||sync._lampActive,summary=!enabled?'云同步已关闭，数据保存在本机。':error?'同步异常：'+error:busy?'正在同步云端…':pending?'本机修改待上传':'云同步已开启，暂无待上传修改';status.dataset.state=state;status.textContent=summary;};"
+    new_status = "const update=()=>{const meta=window.app.store.state.syncMeta,teacher=window.__gakutenAuth?.getAuth()?.teacherId&&window.gk2TeacherGradeSyncStatus?.(),enabled=window.gk2CloudSyncEnabled?.()??sync.isEnabled(),state=teacher?.state||sync.connectionStatus().state,error=teacher?teacher.error:meta.lastError,pending=teacher?teacher.pending>0:state==='pending',busy=teacher?.busy||sync._lampActive,summary=!enabled?'云同步已关闭，数据保存在本机。':error?'同步异常：'+error:busy?'正在同步云端…':pending?'本机修改待上传':'云同步已开启，暂无待上传修改';status.dataset.state=state;status.textContent=window.gk2SyncStatusText?.() || summary;};"
     if features.count(old_status) != 1:
         raise RuntimeError('Production cloud settings status anchor changed')
     features = features.replace(old_status, new_status, 1)
@@ -675,6 +683,23 @@ def build(destination):
     styles += '\n' + (ROOT / 'src/release-account.css').read_text()
     styles += '\n' + (ROOT / 'src/release-settings.css').read_text()
     styles += '\n' + (ROOT / 'src/release-teachers.css').read_text()
+    core=core_fixes(core)
+    environment=environment.replace("function id(v,p,map){if(!text(v)||! /^[A-Za-z0-9_-]+$/.test(v))", "function id(v,p,map){if(!text(v)||!(map===students?/^(?:gakupo:)?[A-Za-z0-9_-]+$/:/^[A-Za-z0-9_-]+$/).test(v))")
+    environment=environment.replace('`${s.studentId}_${s.examId}`','JSON.stringify([s.studentId,s.examId])')
+    environment=environment.replace("if(typeof v==='string'&&/[<>]/.test(v))", "if(typeof v==='string'&&/[<>]/.test(v)&&!((depth===4&&/^快照\\.data\\.scores\\.\\d+\\.aiComment$/.test(p))||(depth===5&&/^快照\\.localSync\\.(pending|inFlight)\\.scores\\.[^.]+\\.aiComment$/.test(p))||(depth===3&&/^快照\\.sharedTeacherBaseline\\.\\d+\\.aiComment$/.test(p))))")
+    environment=environment.replace("const p=`成绩[${i+1}]`;if(!plain(s))", "if(s?.aiComment!==undefined&&typeof s.aiComment!=='string')add('成绩评语','必须为纯文本');const p=`成绩[${i+1}]`;if(!plain(s))")
+
+    statistics_path='assets/app/environment.fa7cd4ee2d656c53.js'
+    statistics_original=(ROOT/statistics_path).read_text()
+    statistics=(ROOT/'src/release-statistics.js').read_text()+statistics_original[statistics_original.index('})(globalThis);')+len('})(globalThis);'):]
+    statistics_new=f'assets/app/environment.{hashlib.sha256(statistics.encode()).hexdigest()[:16]}.js'
+    html=html.replace(statistics_path,statistics_new)
+    generated[statistics_new]=statistics
+    comparison_path=re.search(r'assets/app/comparison\.[a-f0-9]+\.js',html)[0]
+    comparison=comparison_fixes((ROOT/comparison_path).read_text())
+    comparison_new=f'assets/app/comparison.{hashlib.sha256(comparison.encode()).hexdigest()[:16]}.js'
+    html=html.replace(comparison_path,comparison_new)
+    generated[comparison_new]=comparison
     for old, content in [(environment_path, environment), (foundation_path, foundation), (core_path, core), (features_path, features), (styles_path, styles)]:
         label = old.split('/')[-1].split('.')[0]
         new = f'assets/app/{label}.{hashlib.sha256(content.encode()).hexdigest()[:16]}{Path(old).suffix}'

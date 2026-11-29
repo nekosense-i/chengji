@@ -10,7 +10,8 @@
 
     function apply(state) {
         const {ui,store} = window.app;
-        const data = store.state.data;
+        const original = store.state.data;
+        const data = structuredClone(original);
         const renamed = actions.applyRenames(state,data);
         const {changed,gradeChanges} = actions.project(state,data,{
             timestamp:Date.now(),effectiveDate:localDate(),
@@ -22,7 +23,8 @@
         const known = new Set(data.students.map(student=>student.id));
         data.students = data.students.map(student=>byId.get(student.id) || student)
             .concat(changed.filter(student=>!known.has(student.id)));
-        store.save();
+        store.state.data=data;
+        try { store.save(); } catch(error) { store.state.data=original;throw error; }
         ui.refresh();
     }
 
@@ -56,31 +58,55 @@
         }
     }
 
+    const recovery=()=>window.app?.store?.state.sharedRosterRecovery;
+    function rememberRecovery(){const store=window.app.store;store.state.sharedRosterRecovery={savedAt:Date.now()};store.writeLocalState();}
+    async function finishRecovery(){
+        const {store,sync}=window.app;
+        if(store.hasPendingDelta()) await sync.manualSync();
+        await ensureReady();
+        const next=await request('roster');apply(next);
+        if(store.hasPendingDelta()) await sync.manualSync();
+        if(store.hasPendingDelta() || store.state.syncMeta.lastError)throw Error('成绩系统尚未确认保存，请重试完成这一步。');
+        delete store.state.sharedRosterRecovery;store.writeLocalState();epoch=next.revision;
+        document.getElementById('gk2-roster-recovery')?.remove();
+    }
+    UI.prototype.retrySharedRosterCompletion=async function(){
+        if(writing)return;writing=true;
+        try{await finishRecovery();Utils.msg('共享名单及成绩系统名单均已保存。','success');}
+        catch(error){Utils.msg('共享名单已保存；成绩系统待完成。'+error.message,'error');}
+        finally{writing=false;showRecovery();}
+    };
+    function showRecovery(){
+        if(!active()||!recovery())return;
+        let panel=document.getElementById('gk2-roster-recovery');
+        if(!panel){panel=document.createElement('div');panel.id='gk2-roster-recovery';panel.setAttribute('role','status');panel.append(document.createTextNode('共享名单已保存；成绩系统尚待完成。重试仅继续成绩系统这一步。'));const button=document.createElement('button');button.type='button';button.textContent='继续完成成绩系统名单';button.onclick=()=>window.app.ui.retrySharedRosterCompletion();panel.append(button);document.getElementById('view-students')?.prepend(panel);}
+    }
     async function update(command) {
         if (!active() || reading || writing) {
             Utils.msg('请用管理员账号，等当前名单同步完成后再操作。','error');
             return false;
         }
+        if(recovery()){showRecovery();Utils.msg('上次共享名单已保存，请先继续完成成绩系统名单。','error');return false;}
         writing = true;
         try {
             const state = await request('roster');
             if (!active() || state.user?.role !== 'admin') throw Error('管理员会话已失效，请返回主登录页重新登录。');
             await ensureReady();
             apply(state);
-            let next;
             if (command.kind === 'import') {
                 await request('roster-import',{userId:state.user.id,operationId:crypto.randomUUID(),rows:command.rows});
-                next = await request('roster');
+                rememberRecovery();
             } else {
-                next = await actions.submit(state,command,request,crypto.randomUUID());
+                await actions.submit(state,command,request,crypto.randomUUID());
+                rememberRecovery();
             }
             if (!active()) throw Error('名单已写入云端。请重新登录查看。');
-            apply(next);
-            epoch = next.revision;
-            Utils.msg('已保存共享名单。','success');
+            await finishRecovery();
+            Utils.msg('共享名单及成绩系统名单均已保存。','success');
             return true;
         } catch (error) {
-            Utils.msg(error.status === 401 || error.status === 403 ?
+            showRecovery();
+            Utils.msg(recovery() ? '共享名单已保存；成绩系统待完成。请点「继续完成成绩系统名单」，无需重复新增或修改。'+error.message : error.status === 401 || error.status === 403 ?
                 '管理员会话已失效，请返回主登录页重新登录。' : error.message,'error');
             return false;
         } finally {
@@ -212,7 +238,7 @@
     const view = UI.prototype.renderStudents;
     UI.prototype.renderStudents = function (...args) {
         const result = view.apply(this,args);
-        if (this.cur === 'students') queueMicrotask(refresh);
+        if (this.cur === 'students') {showRecovery();if(!recovery())queueMicrotask(refresh);}
         return result;
     };
     const refreshVisibleRoster = () => {

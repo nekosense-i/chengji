@@ -12,7 +12,7 @@ function loadDeleteFlow({archivedAt, conflict} = {}) {
     class UI {}
     const auth = {mode:'teacher',sharedDirectory:true,teacherId:'teacher'};
     const messages = [], requests = [];
-    const exam = {id:'exam',name:'期中考试',_ts:200,archivedAt};
+    const exam = {id:'exam',name:'期中考试',_ts:200,archivedAt,deleteConfirmation:{token:'confirmation',scoreCount:1}};
     const response = (payload,status=200) => ({ok:status===200,status,json:async()=>payload});
     const window = {
         gk2TeacherWorkspaceId:auth.teacherId,
@@ -46,7 +46,7 @@ test('teacher confirms the cloud score count and deletes with the current cloud 
     assert.equal(requests.length,1);
     await ui.confirm();
     assert.deepEqual(JSON.parse(requests[1].body),{
-        action:'delete-exam',examId:'exam',expectedVersion:200,operationId:'mock-operation'
+        action:'delete-exam',examId:'exam',expectedVersion:200,confirmationToken:'confirmation',operationId:'mock-operation'
     });
     assert.deepEqual(messages,[['考试已删除']]);
 });

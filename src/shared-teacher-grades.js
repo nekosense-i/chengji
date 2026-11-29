@@ -4,7 +4,7 @@
     const key = score => JSON.stringify([score.studentId,score.examId]);
     const cell = ({studentId,examId,field,part}) => JSON.stringify([studentId,examId,field,part]);
     const sectionFields = ['details','questionCounts'];
-    const plainFields = ['estimatedTotal','examAbsent'];
+    const plainFields = ['estimatedTotal','examAbsent','_totalMode'];
     let inFlight, timer, conflict, lastCloudContent, examWriteVersion = 0, refreshAfterSync = false;
     const meter = {state:'busy',error:'',lastPushedAt:0};
 
@@ -30,6 +30,7 @@
                 if (field === 'examAbsent' && previous?.[field] == null && next?.[field] === false && !next._fieldTs?.__examAbsent) continue;
                 add(field,undefined,previous?.[field],next?.[field]);
             }
+            if(next?._totalMode==='manual-v1'&&result.some(change=>change.studentId===studentId&&change.examId===examId&&sectionFields.includes(change.field))&&!result.some(change=>change.studentId===studentId&&change.examId===examId&&change.field==='_totalMode'))result.push({studentId,examId,field:'_totalMode',before:previous?._totalMode??null,after:'manual-v1'});
             if (next && next._totalMode !== 'details-v1' &&
                 (!Object.keys(next.details || {}).length || previous && next.total !== previous.total &&
                     JSON.stringify(next.details) === JSON.stringify(previous.details))) {
@@ -250,7 +251,8 @@
     window.gk2TeacherGradeSyncStatus = () => {
         const state=window.app?.store?.state;
         const pending=state?.sharedTeacherBaseline ? edits(state.sharedTeacherBaseline,state.data.scores).length : 0;
-        return {...meter,pending,held:state?.sharedTeacherHeldChanges?.length || 0,busy:!!inFlight || !!conflict};
+        const held=state?.sharedTeacherHeldChanges?.length || 0;
+        return {...meter,state:meter.state==='error'?'error':held||pending?'pending':meter.state,pending,held,busy:!!inFlight || !!conflict};
     };
     window.gk2SynchronizeTeacherGrades = synchronize;
     const deleteExam = UI.prototype.deleteExam;
@@ -270,9 +272,10 @@
             const exam = data.exams.find(row=>row.id===id);
             if (!exam) throw Error('云端已找不到这场考试，或该考试已超出当前授权范围');
             if (exam.archivedAt) throw Error('已归档考试不能删除');
-            const scoreCount = data.scores.filter(row=>row.examId===id).length;
+            if (!exam.deleteConfirmation?.token) throw Error('云端尚未提供完整删除核对，请更新服务后重试。');
+            const scoreCount = exam.deleteConfirmation.scoreCount;
             this.showConfirmDialog(`将「${exam.name}」及其 ${scoreCount} 条成绩删除。删除结果会同步到其他设备。`,()=>
-                this.submitTeacherExamChange({action:'delete-exam',examId:id,expectedVersion:exam._ts}),'确认删除');
+                this.submitTeacherExamChange({action:'delete-exam',examId:id,expectedVersion:exam._ts,confirmationToken:exam.deleteConfirmation.token}),'确认删除');
         } catch (error) {
             Utils.msg(error.message,'error');
         } finally {
@@ -307,7 +310,7 @@
                 if (request.action==='create-exam' && response.status===400 && result.error==='成绩提交格式无效') {
                     throw Error('当前云端版本尚未启用教师建考。考试未创建，表单内容已保留。');
                 }
-                if (request.action==='delete-exam' && response.status===409 && result.error==='考试已被修改，请同步后重试') {
+                if (request.action==='delete-exam' && response.status===409) {
                     throw Error('确认期间考试在云端发生了变化。请重新点「删除此场考试」核对后再确认。');
                 }
                 throw Error(result.error || '考试保存失败');

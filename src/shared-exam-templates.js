@@ -32,23 +32,29 @@
     UI.prototype.refreshScopedExamTemplates = async function () {
         const auth = identity();
         if (!enabled()) return;
+        const owner=JSON.stringify([auth.mode,auth.teacherId,auth.campus]);
+        if(this.scopedTemplateOwner!==owner){this.scopedTemplateOwner=owner;this.scopedExamTemplates=[];this.scopedTemplateFailures=[];}
         const active = window.gk2TeacherAccounts.classInfo(auth).find(row=>row.campus===auth.campus &&
             row.grade===auth.grade && row.teachingClass===auth.classId);
         const kinds = auth.sharedDirectory ? [active?.teachingCategory].filter(category=>Object.hasOwn(categories,category))
             : Object.keys(categories);
-        const roster = await (auth.sharedDirectory ? Promise.resolve(null) : request('roster'));
+        const requests=kinds.flatMap(category=>['system',...(auth.sharedDirectory?['campus']:[])].map(kind=>({category,kind,path:route(kind,category,kind==='campus'?auth.campus:undefined)})));
+        const failed=this.scopedTemplateFailures;
+        const reads=failed?.length ? requests.filter(item=>failed.includes(item.path)) : requests;
+        const rosterRead=auth.sharedDirectory ? null : request('roster').then(roster=>{if(JSON.stringify(identity())===JSON.stringify(auth))this.scopedTemplateClasses=Object.values(roster.classes).map(room=>room.info);},()=>{});
+        const results=await Promise.allSettled(reads.map(item=>readLibrary(item.path)));
+        await rosterRead;
         if (JSON.stringify(identity())!==JSON.stringify(auth)) return;
-        this.scopedTemplateClasses = roster ? Object.values(roster.classes).map(room=>room.info) : null;
-        const reads = kinds.map(async category=>({
-            category,
-            system:await readLibrary(route('system',category)),
-            ...(auth.sharedDirectory && {campus:await readLibrary(route('campus',category,auth.campus))})
-        }));
-        const results = await Promise.allSettled(reads);
-        if (JSON.stringify(identity())!==JSON.stringify(auth)) return;
-        this.scopedExamTemplates = results.flatMap(result=>result.status==='fulfilled' ? [result.value] : []);
-        this.scopedTemplateError = results.find(result=>result.status==='rejected')?.reason.message;
-        this.refreshExamTemplateSelect(document.getElementById('m-template-select').value);
+        const libraries=new Map((this.scopedExamTemplates || []).map(item=>[item.category,item]));
+        const failures=[],messages=[];
+        results.forEach((result,index)=>{const item=reads[index];if(result.status==='fulfilled'){const library=libraries.get(item.category)||{category:item.category};library[item.kind]=result.value;libraries.set(item.category,library);}else{failures.push(item.path);messages.push(categories[item.category]+' · '+(item.kind==='campus'?'校区模板':'系统模板')+'：'+result.reason.message);}});
+        this.scopedExamTemplates=[...libraries.values()];this.scopedTemplateFailures=failures;this.scopedTemplateError=messages.join('；');
+        this.refreshExamTemplateSelect(document.getElementById('m-template-select')?.value);
+        let feedback=document.getElementById('gk2-template-read-status');
+        if(!feedback){feedback=document.createElement('div');feedback.id='gk2-template-read-status';feedback.setAttribute('role','status');document.getElementById('m-template-select')?.after(feedback);}
+        feedback.replaceChildren();
+        if(messages.length){feedback.append(document.createTextNode(messages.join('；')+'。已读取的模板仍可使用。'));const retry=document.createElement('button');retry.type='button';retry.textContent='重试失败来源';retry.onclick=()=>this.refreshScopedExamTemplates();feedback.append(retry);}
+
     };
 
     const originalRefresh = UI.prototype.refreshExamTemplateSelect;
@@ -83,7 +89,7 @@
         return this.openExamTemplateManager({types,assessmentRule:this.examTemplateRule(selected)});
     };
     const customized = (ui,id) => id===standard.id && enabled() ? standard : (ui.scopedExamTemplates || []).flatMap(item=>
-        [...(item.campus?.templates || []),...item.system.templates]).find(template=>template.id===id);
+        [...(item.campus?.templates || []),...(item.system?.templates || [])]).find(template=>template.id===id);
     UI.prototype.examTemplateRule = function (id) {
         return (customized(this,id) || builtin(id))?.assessmentRule;
     };
@@ -101,7 +107,7 @@
         const library = (this.scopedExamTemplates || []).find(item=>item.category===category);
         const stage = stageOf(grade,date);
         if (!multiCampus && stage && library?.campus?.defaults[stage]) return library.campus.defaults[stage];
-        if (stage && library?.system.defaults[stage]) return library.system.defaults[stage];
+        if (stage && library?.system?.defaults[stage]) return library.system.defaults[stage];
         if (category==='study-abroad') return 'jlpt-mock:N5';
         if (category==='gaokao') return standard.id;
     };

@@ -70,7 +70,7 @@ window.gk2OpenSyncStatus = function () {
                     return summary;
                 },{})).map(([kind,count])=>kind + ' ' + count + ' 项').join('，'), 'pending']] : []),
             ['最近上传确认', lastPushedAt ? new Date(lastPushedAt).toLocaleString() : '暂无', 'neutral'],
-            ['同步结果', lastError || (state === 'busy' ? '正在等待云端确认' : count ? '本机修改等待上传' : '无错误'), lastError ? 'error' : 'healthy']
+            ['同步结果', window.gk2SyncStatusText?.() || lastError || (state === 'busy' ? '正在等待云端确认' : count ? '本机修改等待上传' : '无错误'), lastError ? 'error' : 'healthy']
         ];
         const signature = JSON.stringify(metrics);
         if (signature !== previousMetrics) {

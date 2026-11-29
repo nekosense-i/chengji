@@ -24,9 +24,9 @@ commit=${2:?Specify the exact tested Git commit}
 sudo test -f "$database"
 systemctl is-active --quiet nekosync-prod.service
 # Verify the deployed comparison-compatible backend.
-printf '%s\n' '5546c1b6a99badf28e661319c7cd8407175790b63050b9e020112b6296738d69  /opt/nekosensei-sync-prod/src/gakuten-service.js' | sha256sum --check --status
-printf '%s\n' '68d14b705037259d85b48d2128b2a61c9adccc0b62c42361b0794a235ad52c70  /opt/nekosensei-sync-prod/src/gakuten-merge.js' | sha256sum --check --status
-printf '%s\n' 'a341275d0a47e56656e54de90ca979ad8bbef406c19c06dbfbf1a72b6c220cdc  /opt/nekosensei-sync-prod/src/server.js' 'cd5daed170f7aa3d5bb8e770f01a4608d009408a1070e0cd4b144eb653f889e3  /opt/nekosensei-sync-prod/src/gakuten-comparison.js' | sha256sum --check --status
+printf '%s\n' '1a17c1b2a80d9fc0577ff0eb1e64daefd5ed533f083c35155f90716e7f178299  /opt/nekosensei-sync-prod/src/gakuten-service.js' | sha256sum --check --status
+printf '%s\n' 'de8298062157477dc420fe397af91a9199b4ef82d6599ed6164850f9d23e670b  /opt/nekosensei-sync-prod/src/gakuten-merge.js' | sha256sum --check --status
+printf '%s\n' 'ab83fd6559f9818e8aa0bfbcadbdbef5d8a1c41c0bf98080aed0be8afd215723  /opt/nekosensei-sync-prod/src/server.js' '39c8375c1300ade3c98c84f59b412f19c5d6fd10bb118e6cb4996242a3390919  /opt/nekosensei-sync-prod/src/gakuten-comparison.js' | sha256sum --check --status
 git cat-file -e "$commit^{commit}"
 remote=$(git remote get-url origin)
 [[ "$remote" == https://github.com/nekosense-i/chengji* || "$remote" == git@github.com:nekosense-i/chengji* ]]
@@ -40,8 +40,8 @@ stage,live=map(Path,sys.argv[1:])
 base=(stage/'src/release/Gakuten-2.0.base.html').read_bytes()
 assert hashlib.sha256(base).hexdigest()=='dfce98ed8469d129b2db4860fd51cd1019878ba96ebb8b08e660ff1b557bc106', 'Unknown release baseline'
 live_html=(live/'Gakuten-2.0.html').read_bytes()
-# Production entry matches the deployed Gakuten-2.0 commit 9b4536f.
-assert hashlib.sha256(live_html).hexdigest()=='66dc522067dc5610a888139f048d23d62c38a20c5af863f322aa1041e5735d38', 'Production HTML changed; stop and inspect before deploying'
+# Production entry verified against the deployed Gakuten-2.0 commit de5508e.
+assert hashlib.sha256(live_html).hexdigest()=='ea0346fa94b0c976070d55af45e6c480d34b08563fed68a8cd0da0231afef277', 'Production HTML changed; stop and inspect before deploying'
 html=(stage/'Gakuten-2.0.html').read_text()
 old=live_html.decode()
 expected=base.decode()
