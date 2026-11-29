@@ -232,12 +232,14 @@ def build(destination):
                             return;
                         }
                         const duplicate = students.some''', 1)
-    group = group.replace('                        if (nextValue === oldValue) {', '''                        const categorySave = this.submitTeachingCategory?.(dialog,campus,grade,oldValue,nextValue);
+    if group.count('                        if (nextValue === oldValue) return close();') != 1:
+        raise RuntimeError('Teaching category save anchor changed')
+    group = group.replace('                        if (nextValue === oldValue) return close();', '''                        const categorySave = this.submitTeachingCategory?.(dialog,campus,grade,oldValue,nextValue);
                         if (categorySave) {
                             if (await categorySave) close();
                             return;
                         }
-                        if (nextValue === oldValue) {''',1)
+                        if (nextValue === oldValue) return close();''',1)
     group = group.replace('                    dialog.showModal();', '''                    dialog.showModal();
                     this.addTeachingCategoryField?.(dialog,kind,campus,grade,oldValue);''',1)
     core = core[:group_start] + group + core[group_end:]
