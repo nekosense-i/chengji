@@ -235,6 +235,144 @@
         return active() ? update({kind:'import',rows}) : null;
     };
 
+    function openTeacherRoster(ui,identity,workbook) {
+        const campuses=directory.rosterCampuses(identity);
+        if (!campuses.length) {
+            if (workbook?.input) workbook.input.value='';
+            return Utils.msg('请联系管理员开通可自助管理的校区。','error');
+        }
+        const dialog=document.getElementById('student-import-preview-modal');
+        const body=document.getElementById('student-import-preview-body');
+        const confirm=document.getElementById('student-import-confirm');
+        const cancel=document.getElementById('student-import-cancel');
+        const heading=dialog.querySelector('.dialog-title');
+        const note=dialog.querySelector('.dialog-note');
+        const oldHeading=[...heading.childNodes];
+        const oldNote=note.textContent,oldConfirm=confirm.textContent;
+        heading.textContent=workbook ? '导入学生名单' : '添加班级或学生';
+        note.textContent=workbook ? '每次导入一个校区，可包含多个年级和教学班。姓名留空的行只建立班级。' :
+            '填写年级和教学班即可建班。填写姓名可同时添加学生。';
+        const grid=document.createElement('div');
+        grid.className='mapping-grid';
+        const field=(title,control)=>{
+            const label=document.createElement('label');
+            label.className='field-label';
+            label.append(title,control);
+            grid.append(label);
+            return control;
+        };
+        const options=items=>{
+            const select=document.createElement('select');
+            for (const [value,label] of items) select.add(new Option(label,value));
+            return select;
+        };
+        const campus=field('校区',options(campuses.map(name=>[name,name])));
+        if (campuses.includes(identity.campus)) campus.value=identity.campus;
+        const category=field('新班教学类别',options([['gaokao','高考日语'],['study-abroad','留学']]));
+        const keys=[['name','姓名'],['campus','表内校区'],['grade','年级'],['teachingClass','教学班'],['adminClass','行政班']];
+        const controls={};
+        if (workbook) {
+            const mapping=ui._detectStudentImportMapping(workbook.headers);
+            for (const [key,title] of keys) {
+                controls[key]=field(title+'列',options([['-1','不导入'],...workbook.headers.map((label,index)=>[String(index),label || '第 '+(index+1)+' 列'])]));
+                controls[key].value=String(mapping[key]);
+            }
+        } else {
+            for (const [key,title] of keys.filter(([key])=>key!=='campus')) {
+                const input=document.createElement('input');
+                input.maxLength=80;
+                controls[key]=field(title,input);
+            }
+            controls.grade.value=identity.grade;
+        }
+        const preview=document.createElement('div');
+        preview.setAttribute('aria-live','polite');
+        body.replaceChildren(grid,preview);
+        let batch=null,busy=false;
+        confirm.textContent='核对名单';
+        cancel.onclick=()=>dialog.close();
+        const reset=()=>{
+            batch=null;
+            preview.replaceChildren();
+            confirm.disabled=false;
+            confirm.textContent='核对名单';
+        };
+        grid.addEventListener('input',reset);
+        const table=(summary)=>{
+            const title=document.createElement('p');
+            title.textContent='新建 '+summary.addedClasses+' 个班，新增 '+summary.addedStudents+' 名学生，跳过 '+summary.skipped.length+' 行班内重复记录。';
+            const list=document.createElement('ul');
+            for (const item of summary.classes) {
+                const row=document.createElement('li');
+                row.textContent=item.grade+' · '+item.teachingClass+'（'+(item.newClass ? '新建' : '现有班')+'，新增 '+item.addedStudents+' 人）';
+                list.append(row);
+            }
+            preview.replaceChildren(title,list);
+            if (summary.needsReview.length) {
+                const warning=document.createElement('p');
+                warning.className='dialog-warning';
+                warning.textContent='第 '+summary.needsReview.join('、')+' 行可能已有学生档案。请先从表中移出这些行，核对身份后处理。';
+                preview.append(warning);
+            }
+        };
+        confirm.onclick=async()=>{
+            if (busy || auth()?.teacherId!==identity.teacherId) return;
+            const rows=workbook ? workbook.rows.map((row,index)=>({rowNumber:workbook.rowNumbers?.[index] || index+2,
+                ...Object.fromEntries(keys.map(([key])=>[key,String(row[Number(controls[key].value)] ?? '').trim()]))})) :
+                [Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.value.trim()]))];
+            busy=true;
+            for (const control of grid.querySelectorAll('input,select')) control.disabled=true;
+            confirm.disabled=cancel.disabled=true;
+            try {
+                if (batch) {
+                    const saved=await request('roster-import?scope=gakuten-roster',{...batch,mode:'commit'});
+                    await directory.acceptRosterUpdate(identity,saved);
+                    if (dialog.open) dialog.close();
+                    Utils.msg('已保存 '+saved.summary.addedClasses+' 个新班和 '+saved.summary.addedStudents+' 名新学生。','success');
+                } else {
+                    const data={userId:identity.teacherId,campus:campus.value,teachingCategory:category.value,rows};
+                    const summary=await request('roster-import?scope=gakuten-roster',{...data,mode:'preview'});
+                    if (!dialog.open || auth()?.teacherId!==identity.teacherId) return;
+                    table(summary);
+                    if (!summary.needsReview.length && (summary.addedClasses || summary.addedStudents)) {
+                        batch={...data,operationId:crypto.randomUUID(),previewToken:summary.previewToken};
+                        confirm.textContent='确认保存';
+                    }
+                }
+            } catch (error) {
+                if (error.status===409) reset();
+                Utils.msg(error.message,'error');
+            } finally {
+                busy=false;
+                for (const control of grid.querySelectorAll('input,select')) control.disabled=false;
+                confirm.disabled=cancel.disabled=false;
+            }
+        };
+        const preventClose=event=>{if(busy)event.preventDefault();};
+        dialog.addEventListener('cancel',preventClose);
+        dialog.addEventListener('close',()=>{
+            dialog.removeEventListener('cancel',preventClose);
+            confirm.onclick=cancel.onclick=null;
+            confirm.textContent=oldConfirm;
+            heading.replaceChildren(...oldHeading);
+            note.textContent=oldNote;
+            if (workbook?.input) workbook.input.value='';
+        },{once:true});
+        dialog.showModal();
+    }
+
+    const importPreview=UI.prototype.showStudentImportPreview;
+    UI.prototype.showStudentImportPreview=function(headers,rows,input,rowNumbers) {
+        const identity=auth();
+        if (identity?.sharedDirectory) return openTeacherRoster(this,identity,{headers,rows,input,rowNumbers});
+        return importPreview.call(this,headers,rows,input);
+    };
+    const addStudent=UI.prototype.openAddStudentModal;
+    UI.prototype.openAddStudentModal=function(...args) {
+        const identity=auth();
+        return identity?.sharedDirectory ? openTeacherRoster(this,identity) : addStudent.apply(this,args);
+    };
+
     const view = UI.prototype.renderStudents;
     UI.prototype.renderStudents = function (...args) {
         const result = view.apply(this,args);

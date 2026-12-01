@@ -114,7 +114,8 @@ def build(destination):
         "const url=new URL(typeof input==='string'?input:input.url),method=String(options.method||input?.method||'GET').toUpperCase();",
         r'''const url=new URL(typeof input==='string'?input:input.url,location.href),method=String(options.method||input?.method||'GET').toUpperCase();
   if (location.protocol==='file:' && url.origin==='https://gakupo.nekosensei.cn' &&
-      !url.username && !url.password && !url.search && !url.hash &&
+      !url.username && !url.password && !url.hash &&
+      (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname)) &&
       (/^\/api\/(roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) && ['GET','POST'].includes(method) ||
        url.pathname==='/api/session' && ['POST','DELETE'].includes(method))) {
     return nativeFetch(input,{...options,redirect:'error',credentials:'omit'});
@@ -125,7 +126,8 @@ def build(destination):
       !url.username && !url.password && teacherGrades) return nativeFetch(input,{...options,redirect:'error',credentials:'omit'});
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && teacherGrades)
     return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});
-  if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.search && !url.hash && (
+  if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.hash &&
+      (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname)) && (
       /^\/gakupo-directory\/(session|roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) &&
           (['GET','POST'].includes(method) || method==='DELETE' && url.pathname.endsWith('/session'))
   )) return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});''',1)
@@ -256,6 +258,12 @@ def build(destination):
                             return;
                         }
                         if (this._rosterImporting) return;''', 1)
+    core = core.replace(
+        "const dataRows = rows.slice(1).filter(row => row.some(cell => String(cell || '').trim() !== ''));\n                            this.showStudentImportPreview(headers, dataRows, e.target);",
+        """const numberedRows = rows.slice(1).map((row,index)=>({row,number:index+2}))
+                                .filter(({row})=>row.some(cell=>String(cell ?? '').trim() !== ''));
+                            this.showStudentImportPreview(headers,numberedRows.map(item=>item.row),e.target,numberedRows.map(item=>item.number));""",
+        1)
     core = core.replace("                        focus.tClasses = [auth.classId];", "                        if (!auth.sharedDirectory) focus.tClasses = [auth.classId];", 1)
     access_anchor = "                    const focus = this.store.state.globalFocus || { campuses: [], grades: [], phases: [], tClasses: [], tags: [] };"
     access_start = core.index('                applyAuthAccessControl(auth = null) {')

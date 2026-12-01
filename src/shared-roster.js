@@ -128,6 +128,7 @@
             }
             const place = {campus:profile.campus,teachingClass:profile.teachingClass,from:effectiveDate,to:null};
             if (!previous) {
+                if (record.gakutenJoinedAt) place.from = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(record.gakutenJoinedAt);
                 next.classHistory = [place];
                 next.rosterMembership = {version:1,archivedAt:null,includedExamIds:[],excludedExamIds:data.exams.map(exam=>exam.id)};
             } else if (previous.campus !== profile.campus || previous.teachingClass !== profile.teachingClass) {

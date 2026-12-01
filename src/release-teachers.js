@@ -9,7 +9,8 @@
     }
     async function directoryRequest(route, body, method = body ? 'POST' : 'GET') {
         const token = localFile && sessionStorage.getItem(tokenKey);
-        const response = await fetch(directoryBase + route, {
+        const scope = route === 'roster' && method === 'GET' || route === 'session' && method === 'POST';
+        const response = await fetch(directoryBase + route + (scope ? '?scope=gakuten-roster' : ''), {
             method,
             headers: {
                 ...(body && { 'Content-Type': 'application/json' }),
@@ -31,7 +32,8 @@
         return {
             scopes,
             accounts: teachers.map(teacher => ({
-                ...teacher, classes: teacher.classIds.map(id => scopes.get(id)).filter(Boolean)
+                ...teacher, classes:[...new Set([...teacher.classIds,...(teacher.gakutenClassIds || [])])]
+                    .map(id => scopes.get(id)).filter(Boolean)
             }))
         };
     }
@@ -73,7 +75,8 @@
     }
     function cloudScope(identity, teacher) {
         const previous = classKey(identity?.campus, identity?.grade, identity?.classId);
-        return teacher.classes.includes(previous) ? previous : teacher.classes[0];
+        return teacher.classes.includes(previous) ? previous : teacher.classes[0] ||
+            (teacher.rosterCampuses?.length ? classKey(teacher.rosterCampuses[0],'','') : null);
     }
     function currentTeacher(identity) {
         if (identity.sharedDirectory) return sharedTeacher?.id === identity.teacherId ? sharedTeacher : null;
@@ -136,14 +139,20 @@
             if (useSharedDirectory() && !identity.sharedDirectory) return null;
             const teacher = currentTeacher(identity);
             const scope = classKey(identity.campus, identity.grade, identity.classId);
-            return teacher?.classes.includes(scope) ? session(teacher, scope) : null;
+            if (!teacher) return null;
+            if (teacher.classes.includes(scope)) return session(teacher,scope);
+            if (!identity.classId && !teacher.classes.length && teacher.rosterCampuses?.includes(identity.campus)) {
+                return session(teacher,scope);
+            }
+            return null;
         },
         async restoreSharedSession(identity) {
             if (!useSharedDirectory() || !identity?.sharedDirectory) return;
             if (!sessionRead) sessionRead = (async () => {
                 try {
                     const live = await readSharedTeacher();
-                    sharedTeacher = live?.id === identity.teacherId ? live : null;
+                    if (live?.id !== identity.teacherId) sharedTeacher = null;
+                    else if (sharedTeacher?.id !== live.id || live.version >= sharedTeacher.version) sharedTeacher = live;
                     const scope = sharedTeacher && cloudScope(identity, sharedTeacher);
                     if (scope) return session(sharedTeacher, scope);
                 } catch (error) {
@@ -159,6 +168,26 @@
         },
         classInfo(identity) {
             return currentTeacher(identity)?.classInfo || [];
+        },
+        rosterCampuses(identity) {
+            return currentTeacher(identity)?.rosterCampuses || [];
+        },
+        async acceptRosterUpdate(identity,result) {
+            const next = await readSharedTeacher(result);
+            if (next?.id !== identity.teacherId || window.__gakutenAuth.getAuth()?.teacherId !== next.id) return;
+            const scope = cloudScope(identity,next);
+            if (!scope) return;
+            sharedTeacher = next;
+            const auth = session(next,scope);
+            window.__gakutenAuth.saveAuth(auth);
+            const ui = window.app.ui;
+            if (!identity.classId && auth.classId) {
+                ui.store.state.globalFocus = {campuses:[auth.campus],grades:[auth.grade],phases:[],tClasses:[],tags:[]};
+                ui.store.writeLocalState();
+            }
+            window.__gakutenAuth.applyAuthToUI();
+            ui.refresh();
+            window.gk2SynchronizeTeacherGrades?.();
         },
         selectScope(identity, info) {
             const teacher = currentTeacher(identity);
@@ -243,6 +272,7 @@
             const clearSearch = find('[data-teacher-search-clear]');
             const classPicker = find('[data-teacher-classes]');
             const classCount = find('[data-teacher-class-count]');
+            const campusPicker = find('[data-teacher-roster-campuses]');
             let directory;
             const add = find('[data-teacher-add]');
             if (useSharedDirectory()) {
@@ -370,6 +400,18 @@
                 editor.elements.teacherName.value = teacher?.name || '';
                 editor.elements.loginId.value = teacher?.loginId || '';
                 editor.elements.active.checked = teacher?.active ?? true;
+                campusPicker.hidden = !directory;
+                const campusOptions = new Set([...options.keys()].map(scope=>JSON.parse(scope)[0]));
+                campusPicker.querySelector('.teacher-auth-chips').replaceChildren(...[...campusOptions].sort((a,b)=>a.localeCompare(b,'zh-CN')).map(campus=>{
+                    const label = element('label','teacher-auth-chip');
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.name = 'rosterCampus';
+                    input.value = campus;
+                    input.checked = teacher?.rosterCampuses?.includes(campus) || false;
+                    label.append(input,element('span','',campus));
+                    return label;
+                }));
                 classPicker.replaceChildren();
                 const selected = new Set(teacher?.classes);
                 const scopes = new Set([...options.keys(), ...selected]);
@@ -399,7 +441,9 @@
                         check.value = scope;
                         check.checked = selected.has(scope);
                         check.setAttribute('aria-label', label);
-                        choice.append(check, element('span', '', title));
+                        const classId = directory && [...directory.scopes].find(([,value])=>value===scope)?.[0];
+                        const selfService = teacher?.gakutenClassIds?.includes(classId) && !teacher.classIds.includes(classId);
+                        choice.append(check, element('span', '', title + (selfService ? ' · 自助' : '')));
                         chips.append(choice);
                     }
                     section.append(element('h4', '', group), chips);
@@ -421,9 +465,14 @@
                     try {
                         if (window.__gakutenAuth.getAuth()?.mode !== 'admin') throw Error('请重新登录管理员账号。');
                         if (directory) {
+                            const selectedIds = [...directory.scopes].filter(([,scope])=>classes.includes(scope)).map(([id])=>id);
+                            const standard = new Set(teacher?.classIds || []);
+                            const direct = new Set(teacher?.gakutenClassIds || []);
                             await directoryRequest('teachers', {
                                 id: teacher?.id, version: teacher?.version, name, loginId, active: fields.has('active'),
-                                classIds: [...directory.scopes].filter(([, scope]) => classes.includes(scope)).map(([id]) => id)
+                                classIds:selectedIds.filter(id=>standard.has(id) || !direct.has(id)),
+                                gakutenClassIds:selectedIds.filter(id=>direct.has(id)),
+                                rosterCampuses:fields.getAll('rosterCampus')
                             });
                             directory = await loadDirectory();
                             const updated = directory.accounts.find(account => account.loginId === loginId);

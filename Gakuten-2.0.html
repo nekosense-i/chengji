@@ -17,7 +17,7 @@ html.gk2-starting #gk2-startup{position:fixed;inset:0;z-index:2147483647;display
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://sync.nekosensei.cn https: http://127.0.0.1:* http://localhost:*; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'self'">
-<script src="assets/app/environment.f6726e26a62ebc2f.js"></script>
+<script src="assets/app/environment.1e2b46a49c451a09.js"></script>
 <title>nekosensei成绩分析系统</title>
     <meta name="description" content="面向日语教学的成绩分析工具，支持成绩录入、统计对比与学生成长档案。">
     <meta property="og:title" content="nekosensei成绩分析系统">
@@ -85,7 +85,7 @@ window.gk2IconMarkup = function(name) {
 </script>
     <script defer src="assets/echarts.min.js"></script>
     <script src="assets/lz-string.min.js"></script>
-    <script src="assets/app/foundation.991516cea68d011a.js"></script>
+    <script src="assets/app/foundation.948559a65e16209f.js"></script>
     <link rel="stylesheet" href="assets/app/styles.a9ec957e3faed806.css">
     
     
@@ -319,6 +319,10 @@ window.gk2IconMarkup = function(name) {
                             <span><strong>启用账号</strong><small>关闭后将暂停该教师的登录与访问权限。</small></span>
                             <input name="active" type="checkbox" role="switch" aria-label="启用账号">
                         </label>
+                        <section class="teacher-auth-class-group" data-teacher-roster-campuses hidden>
+                            <h4>可自助建班和导入名单的校区</h4>
+                            <div class="teacher-auth-chips"></div>
+                        </section>
                         <div class="teacher-auth-class-heading">
                             <h3 id="teacher-auth-class-title">负责教学班</h3>
                             <span class="teacher-auth-badge" data-teacher-class-count aria-live="polite"></span>
@@ -822,7 +826,7 @@ window.gk2IconMarkup = function(name) {
         </div>
     </dialog>
 
-    <script src="assets/app/core.cb9c917f00899ac5.js"></script>
+    <script src="assets/app/core.8d6817c6a97b9184.js"></script>
 <script src="assets/app/features.c74c0b5d139763ea.js"></script>
 <script type="application/gakuten-lazy" data-gk2-lazy-js="migration" data-src="assets/app/migration.a544b6186a27763f.js"></script>
 <script type="application/gakuten-lazy" data-gk2-lazy-js="comparison" data-src="assets/app/comparison.acd6a09b7a429ad2.js"></script>
