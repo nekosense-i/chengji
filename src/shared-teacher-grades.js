@@ -328,6 +328,20 @@
             this.teacherExamSaving = false;
         }
     };
+    UI.prototype.submitTeacherRosterTransfer = async function (operationId,moves,dialog) {
+        const response=await window.gk2TeacherAccounts.gradeRequest({
+            method:'POST',headers:{'Content-Type':'application/json'},
+            signal:AbortSignal.timeout(14000),body:JSON.stringify({action:'transfer-roster',operationId,moves}),
+        });
+        const result=await response.json();
+        if (!response.ok) throw Object.assign(Error(result.error || '调班未确认，请重试这一批'),{status:response.status});
+        if (result.operationId!==operationId) throw Error('尚未收到调班确认，请重试这一批');
+        examWriteVersion++;
+        dialog.close();
+        if (inFlight) refreshAfterSync=true;
+        else await synchronize();
+        return result.summary;
+    };
     window.addEventListener('load',()=>setTimeout(synchronize,0),{once:true});
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) synchronize(); });
     window.addEventListener('gk2-auth-changed',synchronize);

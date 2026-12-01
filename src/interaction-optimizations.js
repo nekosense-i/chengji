@@ -23,13 +23,16 @@
         }
         const update = () => {
             const ids = this._getSelectedRosterStudentIds();
+            const transfer=window.__gakutenAuth?.getAuth()?.sharedDirectory
+                ? '<button type="button" class="primary btn--compact" data-action="transfer">批量调班</button>' : '';
             bar.style.display = ids.length ? 'flex' : 'none';
-            bar.innerHTML = `<strong>已选 ${ids.length} 人</strong><button type="button" class="secondary btn--compact" data-action="edit">批量编辑</button><button type="button" class="secondary btn--compact" data-action="delete">移出名单</button><button type="button" class="secondary btn--compact" data-action="clear">取消选择</button>`;
+            bar.innerHTML = `<strong>已选 ${ids.length} 人</strong>${transfer}<button type="button" class="secondary btn--compact" data-action="edit">批量编辑</button><button type="button" class="secondary btn--compact" data-action="delete">移出名单</button><button type="button" class="secondary btn--compact" data-action="clear">取消选择</button>`;
         };
         if (!bar.dataset.bound) {
             bar.dataset.bound = 'true';
             bar.addEventListener('click', event => {
                 const action = event.target.closest('[data-action]')?.dataset.action;
+                if (action === 'transfer') this.openTeacherRosterTransfer();
                 if (action === 'edit') this.openBulkEditStudents();
                 if (action === 'delete') this.bulkDeleteStudents();
                 if (action === 'clear') {

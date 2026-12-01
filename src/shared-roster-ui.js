@@ -235,6 +235,111 @@
         return active() ? update({kind:'import',rows}) : null;
     };
 
+    UI.prototype.openTeacherRosterTransfer = function () {
+        const identity=auth();
+        if (!identity?.sharedDirectory) return;
+        const ids=this._getSelectedRosterStudentIds();
+        if (!ids.length || ids.length>500) return Utils.msg('每次请选择 1 至 500 名学生。','error');
+        const students=new Map(this.store.state.data.students.map(student=>[student.id,student]));
+        const classes=directory.classInfo(identity);
+        const dialog=document.createElement('dialog');
+        dialog.className='dialog-shell dialog--lg gk2-roster-bulk-dialog';
+        dialog.setAttribute('aria-label','批量调班');
+        dialog.innerHTML=`
+            <header class="gk2-roster-dialog-header"><div><h3>批量调班</h3>
+            <p>可在本人负责的同校区、同年级班级之间调整。当前名单立即更新，调班当天的旧考试仍归原班。</p></div></header>
+            <div class="mapping-grid"><label class="field-label">统一选择目标班<select data-all-target></select></label>
+            <button type="button" class="secondary" data-apply-all>应用到匹配学生</button></div>
+            <div class="table-scroll-container" style="max-height:min(47vh,420px)">
+            <table class="table-shell"><thead><tr><th>学生</th><th>当前班级</th><th>目标班级</th></tr></thead><tbody></tbody></table></div>
+            <p role="status" data-transfer-status></p>
+            <footer class="dialog-footer"><button type="button" class="secondary" data-cancel>取消</button>
+            <button type="button" class="primary" data-save>确认调班</button></footer>`;
+        const table=dialog.querySelector('tbody');
+        const all=dialog.querySelector('[data-all-target]');
+        const apply=dialog.querySelector('[data-apply-all]');
+        const save=dialog.querySelector('[data-save]');
+        const cancel=dialog.querySelector('[data-cancel]');
+        const status=dialog.querySelector('[data-transfer-status]');
+        const rowControls=[], possible=new Map();
+        const byScope=new Map(classes.map(item=>[JSON.stringify([item.campus,item.grade,item.teachingClass]),item]));
+        for (const id of ids) {
+            const student=students.get(id);
+            if (!student || student.rosterMembership?.archivedAt!=null) continue;
+            const from=byScope.get(JSON.stringify([student.campus,student.grade,student.teachingClass]));
+            if (!from) continue;
+            const targets=classes.filter(item=>item.id!==from.id && item.campus===from.campus && item.grade===from.grade);
+            const tr=table.insertRow();
+            tr.insertCell().textContent=student.name;
+            tr.insertCell().textContent=[from.campus,from.grade,from.teachingClass].join(' · ');
+            const select=document.createElement('select');
+            select.setAttribute('aria-label',student.name+'的目标班级');
+            select.add(new Option(targets.length ? '保持原班' : '没有可调入的班级',''));
+            for (const target of targets) {
+                select.add(new Option(target.teachingClass,target.id));
+                possible.set(target.id,target);
+            }
+            select.disabled=!targets.length;
+            tr.insertCell().append(select);
+            rowControls.push({studentId:id,fromClassId:from.id,select,hasTargets:!!targets.length});
+        }
+        if (!possible.size) return Utils.msg('所选学生当前没有同校区、同年级的其他负责班级。','error');
+        all.add(new Option('请选择目标班',''));
+        for (const item of possible.values()) all.add(new Option([item.campus,item.grade,item.teachingClass].join(' · '),item.id));
+        let batch=null,busy=false;
+        const currentMoves=()=>rowControls.filter(row=>row.select.value).map(({studentId,fromClassId,select})=>(
+            {studentId,fromClassId,toClassId:select.value}
+        ));
+        const showCount=()=>{
+            const count=currentMoves().length;
+            save.disabled=!count || busy;
+            save.textContent=count ? '确认调班（'+count+' 人）' : '确认调班';
+        };
+        const lock=locked=>{
+            all.disabled=apply.disabled=locked;
+            rowControls.forEach(row=>{row.select.disabled=locked || !row.hasTargets;});
+        };
+        table.addEventListener('change',showCount);
+        apply.onclick=()=>{
+            if (!all.value) return;
+            for (const row of rowControls) {
+                if ([...row.select.options].some(option=>option.value===all.value)) row.select.value=all.value;
+            }
+            showCount();
+        };
+        save.onclick=async()=>{
+            if (busy || auth()?.teacherId!==identity.teacherId) return;
+            const moves=currentMoves();
+            if (!batch && !moves.length) return;
+            batch ||= {operationId:crypto.randomUUID(),moves};
+            busy=true;
+            lock(true);
+            save.disabled=cancel.disabled=true;
+            status.textContent='正在保存调班…';
+            try {
+                const result=await this.submitTeacherRosterTransfer(batch.operationId,batch.moves,dialog);
+                Utils.msg('已调班 '+result.moved+' 人，历史考试归属已保留。','success');
+            } catch (error) {
+                status.textContent=error.message || '尚未收到确认，请重试同一批调班。';
+                if ([400,401,403,409].includes(error.status)) {
+                    batch=null;
+                    lock(false);
+                }
+            } finally {
+                busy=false;
+                cancel.disabled=false;
+                showCount();
+                if (batch) save.textContent='重试确认（'+batch.moves.length+' 人）';
+            }
+        };
+        cancel.onclick=()=>dialog.close();
+        dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+        dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+        showCount();
+        document.body.append(dialog);
+        dialog.showModal();
+    };
+
     function openTeacherRoster(ui,identity,workbook) {
         const campuses=directory.rosterCampuses(identity);
         if (!campuses.length) {

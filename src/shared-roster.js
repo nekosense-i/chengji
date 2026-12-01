@@ -127,11 +127,31 @@
                 continue;
             }
             const place = {campus:profile.campus,teachingClass:profile.teachingClass,from:effectiveDate,to:null};
+            const events=record.gakutenTransfers || [];
+            const eventIndex=events.findIndex(event=>event.id===previous?.gakutenTransferId);
+            const pending=(!previous?.gakutenTransferId || eventIndex>=0) ? events.slice(eventIndex+1) : [];
             if (!previous) {
                 if (record.gakutenJoinedAt) place.from = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(record.gakutenJoinedAt);
                 next.classHistory = [place];
                 next.rosterMembership = {version:1,archivedAt:null,includedExamIds:[],excludedExamIds:data.exams.map(exam=>exam.id)};
-            } else if (previous.campus !== profile.campus || previous.teachingClass !== profile.teachingClass) {
+            }
+            if (pending.length) {
+                if (!history.length) {
+                    const first=pending[0];
+                    history.push({campus:first.campus,teachingClass:first.fromClass,from:previous ? '2000-01-01' : place.from,to:null});
+                }
+                for (const event of pending) {
+                    const active=history.at(-1);
+                    if (active.from>=event.effectiveDate) {
+                        Object.assign(active,{campus:event.campus,teachingClass:event.toClass});
+                    } else {
+                        active.to=new Date(Date.parse(event.effectiveDate)-86400000).toISOString().slice(0,10);
+                        history.push({campus:event.campus,teachingClass:event.toClass,from:event.effectiveDate,to:null});
+                    }
+                }
+                next.classHistory=history;
+                next.gakutenTransferId=pending.at(-1).id;
+            } else if (previous && (previous.campus !== profile.campus || previous.teachingClass !== profile.teachingClass)) {
                 if (!history.length) history.push({campus:previous.campus,teachingClass:previous.teachingClass,from:'2000-01-01',to:null});
                 const last = history.at(-1);
                 if (last.from >= effectiveDate) history[history.length-1] = {...place,from:last.from};
@@ -146,7 +166,7 @@
                 next.rosterMembership = {version:1,archivedAt:null,includedExamIds:included,
                     excludedExamIds:data.exams.filter(exam=>!included.includes(exam.id)).map(exam=>exam.id)};
             }
-            if (!previous || previous.sharedClassId !== next.sharedClassId || profileFields.some(field=>next[field]!==previous[field]) || oldMembership?.archivedAt != null) {
+            if (!previous || pending.length || previous.sharedClassId !== next.sharedClassId || profileFields.some(field=>next[field]!==previous[field]) || oldMembership?.archivedAt != null) {
                 changed.push({...next,_ts:Math.max(timestamp,(previous?._ts || 0)+1)});
             }
         }
