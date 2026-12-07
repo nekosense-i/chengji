@@ -10,7 +10,7 @@
     ]};
     const builtin = id => window.gk2JLPT.templateFor(id);
     const route = (kind, category, campus) => 'gakuten-templates?' + new URLSearchParams({
-        kind,category,...(campus ? {campus} : {})
+        kind,category,...(kind==='campus' ? {campus} : {})
     });
     const request = (path,body) => window.gk2TeacherAccounts.directoryRequest(path,body);
     async function readLibrary(path) {
@@ -33,28 +33,26 @@
         const auth = identity();
         if (!enabled()) return;
         const owner=JSON.stringify([auth.mode,auth.teacherId,auth.campus]);
-        if(this.scopedTemplateOwner!==owner){this.scopedTemplateOwner=owner;this.scopedExamTemplates=[];this.scopedTemplateFailures=[];}
+        if(this.scopedTemplateOwner!==owner){this.scopedTemplateOwner=owner;this.scopedExamTemplates=[];}
         const active = window.gk2TeacherAccounts.classInfo(auth).find(row=>row.campus===auth.campus &&
             row.grade===auth.grade && row.teachingClass===auth.classId);
         const kinds = auth.sharedDirectory ? [active?.teachingCategory].filter(category=>Object.hasOwn(categories,category))
             : Object.keys(categories);
         const requests=kinds.flatMap(category=>['system',...(auth.sharedDirectory?['campus']:[])].map(kind=>({category,kind,path:route(kind,category,kind==='campus'?auth.campus:undefined)})));
-        const failed=this.scopedTemplateFailures;
-        const reads=failed?.length ? requests.filter(item=>failed.includes(item.path)) : requests;
         const rosterRead=auth.sharedDirectory ? null : request('roster').then(roster=>{if(JSON.stringify(identity())===JSON.stringify(auth))this.scopedTemplateClasses=Object.values(roster.classes).map(room=>room.info);},()=>{});
-        const results=await Promise.allSettled(reads.map(item=>readLibrary(item.path)));
+        const results=await Promise.allSettled(requests.map(item=>readLibrary(item.path)));
         await rosterRead;
         if (JSON.stringify(identity())!==JSON.stringify(auth)) return;
         const libraries=new Map((this.scopedExamTemplates || []).map(item=>[item.category,item]));
-        const failures=[],messages=[];
-        results.forEach((result,index)=>{const item=reads[index];if(result.status==='fulfilled'){const library=libraries.get(item.category)||{category:item.category};library[item.kind]=result.value;libraries.set(item.category,library);}else{failures.push(item.path);messages.push(categories[item.category]+' · '+(item.kind==='campus'?'校区模板':'系统模板')+'：'+result.reason.message);}});
-        this.scopedExamTemplates=[...libraries.values()];this.scopedTemplateFailures=failures;this.scopedTemplateError=messages.join('；');
+        results.forEach((result,index)=>{
+            if (result.status!=='fulfilled') return;
+            const {category,kind}=requests[index];
+            const library=libraries.get(category) || {category};
+            library[kind]=result.value;
+            libraries.set(category,library);
+        });
+        this.scopedExamTemplates=[...libraries.values()];
         this.refreshExamTemplateSelect(document.getElementById('m-template-select')?.value);
-        let feedback=document.getElementById('gk2-template-read-status');
-        if(!feedback){feedback=document.createElement('div');feedback.id='gk2-template-read-status';feedback.setAttribute('role','status');document.getElementById('m-template-select')?.after(feedback);}
-        feedback.replaceChildren();
-        if(messages.length){feedback.append(document.createTextNode(messages.join('；')+'。已读取的模板仍可使用。'));const retry=document.createElement('button');retry.type='button';retry.textContent='重试失败来源';retry.onclick=()=>this.refreshScopedExamTemplates();feedback.append(retry);}
-
     };
 
     const originalRefresh = UI.prototype.refreshExamTemplateSelect;

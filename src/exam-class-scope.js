@@ -323,7 +323,8 @@
             hint.textContent = conflict
                 ? (picker.value ? '各班默认模板不同，保留当前模板。可为本场更换。' : '各班默认模板不同，请选择本场模板。')
                 : scopes.length && !suggestion ? '所选班级未设置默认模板，可选模板或手动配置题型。'
-                : ui.scopedTemplateError || (suggestion ? '已匹配本场考试的默认模板。' : '请选择模板或填写题型。');
+                : '';
+            hint.hidden = !hint.textContent;
         }
         function render() {
             const checked = [...campuses.querySelectorAll('input:checked')].map(input => input.value);

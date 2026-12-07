@@ -113,10 +113,18 @@ def build(destination):
     environment = environment.replace(
         "const url=new URL(typeof input==='string'?input:input.url),method=String(options.method||input?.method||'GET').toUpperCase();",
         r'''const url=new URL(typeof input==='string'?input:input.url,location.href),method=String(options.method||input?.method||'GET').toUpperCase();
+  const query=url.searchParams;
+  const templateKind=query.get('kind'), templateCampus=query.get('campus');
+  const scopedTemplate = !url.username && !url.password && ['GET','POST'].includes(method) &&
+      ['gaokao','study-abroad'].includes(query.get('category')) && (
+        templateKind==='system' && query.size===2 ||
+        templateKind==='campus' && query.size===3 && templateCampus?.trim() && templateCampus.length<=80
+      );
   if (location.protocol==='file:' && url.origin==='https://gakupo.nekosensei.cn' &&
       !url.username && !url.password && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname) ||
-       url.search==='?scope=gakuten-class-edit' && url.pathname==='/api/roster' && method==='POST') &&
+       url.search==='?scope=gakuten-class-edit' && url.pathname==='/api/roster' && method==='POST' ||
+       scopedTemplate && url.pathname==='/api/gakuten-templates') &&
       (/^\/api\/(roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) && ['GET','POST'].includes(method) ||
        url.pathname==='/api/session' && ['POST','DELETE'].includes(method))) {
     return nativeFetch(input,{...options,redirect:'error',credentials:'omit'});
@@ -129,7 +137,8 @@ def build(destination):
     return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname) ||
-       url.search==='?scope=gakuten-class-edit' && url.pathname==='/gakupo-directory/roster' && method==='POST') && (
+       url.search==='?scope=gakuten-class-edit' && url.pathname==='/gakupo-directory/roster' && method==='POST' ||
+       scopedTemplate && url.pathname==='/gakupo-directory/gakuten-templates') && (
       /^\/gakupo-directory\/(session|roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) &&
           (['GET','POST'].includes(method) || method==='DELETE' && url.pathname.endsWith('/session'))
   )) return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});''',1)
