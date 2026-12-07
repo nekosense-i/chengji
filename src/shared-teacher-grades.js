@@ -342,6 +342,44 @@
         else await synchronize();
         return result.summary;
     };
+    const rosterRequests=new Map();
+    UI.prototype.submitTeacherRosterMaintenance = function (action,rows) {
+        const key=JSON.stringify([action,rows]);
+        const pending=rosterRequests.get(key) || {operationId:crypto.randomUUID()};
+        if (pending.request) return pending.request;
+        rosterRequests.set(key,pending);
+        pending.request=(async()=>{
+            try {
+                const submit=async()=>{
+                    const response=await window.gk2TeacherAccounts.gradeRequest({
+                        method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(14000),
+                        body:JSON.stringify({action,operationId:pending.operationId,rows}),
+                    });
+                    const result=await response.json();
+                    if (!response.ok) throw Object.assign(Error(result.error || '云端名单尚未确认'),{status:response.status});
+                    if (result.operationId!==pending.operationId) throw Error('尚未收到云端名单确认');
+                };
+                try { await submit(); }
+                catch (error) {
+                    if (error.status && error.status!==503) throw error;
+                    await submit();
+                }
+                rosterRequests.delete(key);
+                examWriteVersion++;
+                if (inFlight) refreshAfterSync=true;
+                else await synchronize();
+                return true;
+            } catch (error) {
+                if (error.status && error.status!==503) rosterRequests.delete(key);
+                Utils.msg(error.message,'error');
+                if (error.status===409) synchronize();
+                return false;
+            } finally {
+                pending.request=null;
+            }
+        })();
+        return pending.request;
+    };
     window.addEventListener('load',()=>setTimeout(synchronize,0),{once:true});
     document.addEventListener('visibilitychange',()=>{ if (!document.hidden) synchronize(); });
     window.addEventListener('gk2-auth-changed',synchronize);

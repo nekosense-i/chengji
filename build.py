@@ -212,6 +212,19 @@ def build(destination):
                         "async () => {\n                            if (await this._archiveRosterStudents([id]) === false) return;")
     core = core.replace("() => {\n                            this._archiveRosterStudents(ids);",
                         "async () => {\n                            if (await this._archiveRosterStudents(ids) === false) return;")
+    for anchor, original in (
+        ("UI.prototype.delStu=function(id){", "deleteStudent.call(this,id)"),
+        ("UI.prototype.bulkDeleteStudents=function(...args){", "bulkDelete.apply(this,args)"),
+    ):
+        if core.count(anchor) != 1:
+            raise RuntimeError('Teacher roster removal guard changed: ' + anchor)
+        core = core.replace(anchor, anchor + "\n  if(P.auth()?.sharedDirectory)return " + original + ";", 1)
+    for field in ('campus', 'grade', 'teachingClass'):
+        field_anchor = f"""onchange="window.app.ui.updStu('${{s.id}}','{field}',this.value)""" + '"'
+        if core.count(field_anchor) != 1:
+            raise RuntimeError('Teacher roster scope field changed: ' + field)
+        core = core.replace(field_anchor,
+                            "${sharedScopes ? 'readonly title=\"请使用批量调班\"' : ''} " + field_anchor, 1)
     bulk_start = core.index("                openBulkEditStudents()")
     bulk_end = core.index("                editStudentGroup(kind, oldValue, campus",bulk_start)
     bulk = core[bulk_start:bulk_end]
@@ -223,6 +236,13 @@ def build(destination):
                             return;
                         }
                         this.store.pushSnapshot();''',1)
+    bulk_guard = "if(this.store.state.data.students.filter(st=>ids.includes(st.id)).some"
+    if bulk.count(bulk_guard) != 1:
+        raise RuntimeError('Teacher roster bulk edit guard changed')
+    bulk = bulk.replace(bulk_guard,
+                        "if(!this._getAuth()?.sharedDirectory && this.store.state.data.students.filter(st=>ids.includes(st.id)).some", 1)
+    bulk = bulk.replace("['adminClass', '原行政班', 'dl-aclass']\n                    ];",
+                        "['adminClass', '原行政班', 'dl-aclass']\n                    ].filter(([field])=>!this._getAuth()?.sharedDirectory || field==='adminClass');", 1)
     core = core[:bulk_start] + bulk + core[bulk_end:]
     group_start = core.index("                editStudentGroup(kind, oldValue, campus")
     group_end = core.index("                bulkDeleteStudents()", group_start)

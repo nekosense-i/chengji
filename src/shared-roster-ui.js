@@ -135,7 +135,42 @@
     };
 
     const edit = UI.prototype.updStu;
+    function maintainTeacherRoster(ui,ids,action,fields) {
+        const classes=directory.classInfo(auth());
+        const byScope=new Map(classes.map(room=>[JSON.stringify([room.campus,room.grade,room.teachingClass]),room.id]));
+        const students=new Map(ui.store.state.data.students.map(student=>[student.id,student]));
+        const rows=[];
+        for (const studentId of ids) {
+            const student=students.get(studentId);
+            const classId=student && byScope.get(JSON.stringify([student.campus,student.grade,student.teachingClass]));
+            if (!classId || student.rosterMembership?.archivedAt != null) {
+                Utils.msg('只能维护本人负责教学班的现有学生。','error');
+                return Promise.resolve(false);
+            }
+            const row={studentId,classId};
+            if (fields) {
+                row.after=Object.fromEntries(Object.entries(fields).filter(([key,value])=>(student[key] || '')!==value));
+                if (!Object.keys(row.after).length) continue;
+                row.before=Object.fromEntries(Object.keys(row.after).map(key=>[key,student[key] || '']));
+            }
+            rows.push(row);
+        }
+        return rows.length ? ui.submitTeacherRosterMaintenance(action,rows) : Promise.resolve(true);
+    }
+
     UI.prototype.updStu = function (id, field, value) {
+        if (auth()?.sharedDirectory) {
+            if (!['name','adminClass'].includes(field)) {
+                Utils.msg('班级变更请使用「批量调班」。','error');
+                this.renderStudents();
+                return false;
+            }
+            return maintainTeacherRoster(this,[id],'edit-roster',{[field]:String(value ?? '').trim()}).then(saved=>{
+                this.renderStudents();
+                if (saved) Utils.msg('学生资料已保存到云端。','success');
+                return saved;
+            });
+        }
         if (!active() || !['name','adminClass','campus','teachingClass','grade'].includes(field)) {
             return edit.call(this,id,field,value);
         }
@@ -165,6 +200,7 @@
 
     const remove = UI.prototype._archiveRosterStudents;
     UI.prototype._archiveRosterStudents = function (ids) {
+        if (auth()?.sharedDirectory) return maintainTeacherRoster(this,ids,'archive-roster');
         if (!active()) return remove.call(this,ids);
         return update({kind:'archive-many',gakutenIds:ids});
     };
@@ -218,6 +254,16 @@
     };
 
     UI.prototype.submitSharedRosterBulkEdit = function (ids,fields,tagChange) {
+        if (auth()?.sharedDirectory && Object.keys(fields).length) {
+            if (tagChange || Object.keys(fields).some(field=>!['name','adminClass'].includes(field))) {
+                Utils.msg('请选择姓名或原行政班单独保存。班级变更请使用「批量调班」。','error');
+                return Promise.resolve(false);
+            }
+            return maintainTeacherRoster(this,ids,'edit-roster',fields).then(saved=>{
+                if (saved) Utils.msg('学生资料已保存到云端。','success');
+                return saved;
+            });
+        }
         if (!active() || !Object.keys(fields).length) return null;
         if (tagChange) {
             Utils.msg('请分开提交名单资料和学生标签。','error');
