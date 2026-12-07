@@ -34,6 +34,31 @@
  const position=(student,exam)=>{const frozen=exam.sharedParticipants;const row=frozen?.students.find(r=>r.studentId===student.id);const place=row&&frozen.classes.find(c=>c.id===row.classId)||exam.teacherParticipants?.[student.id]||Utils.getClassForExam(student,exam);return {...student,examCampus:place.campus,examClass:place.teachingClass};};
  const changes=u=>{const names=new Set([...Object.keys(u.old?.details||{}),...Object.keys(u.next.details||{})]);return [...names].filter(n=>u.old?.details?.[n]!==u.next.details[n]).map(n=>esc(n)+'：'+(u.old?.details?.[n]??'未录')+' → '+(u.next.details[n]??'清空')).join('；')||'缺考状态更新';};
  async function read(file){if(!await window.gk2Dependencies.ensure('xlsx'))throw Error('Excel 组件未加载');const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),sheet=wb.Sheets[wb.SheetNames[0]];return {headers:XLSX.utils.sheet_to_json(sheet,{header:1})[0]||[],rows:XLSX.utils.sheet_to_json(sheet,{defval:''})};}
+ const importExamFields=()=>({
+  name:document.getElementById('mi-ename').value.trim(),
+  date:document.getElementById('mi-edate').value,
+  campus:document.getElementById('mi-campus').value,
+  grade:document.getElementById('mi-grade').value,
+ });
+ const matchingExams=(ui,{name,date,campus,grade})=>ui.store.state.data.exams.filter(exam=>
+  exam.name===name && exam.grade===grade && exam.date===date && (!exam.campuses?.length || exam.campuses.includes(campus)));
+
+ UI.prototype.downloadScoreImportTemplate=async function(){
+  if (!await window.gk2Dependencies.ensure('xlsx')) return;
+  const fields=importExamFields();
+  const choices=matchingExams(this,fields);
+  const auth=window.__gakutenAuth?.getAuth();
+  const scope=auth?.sharedDirectory && window.gk2TeacherAccounts.classInfo(auth).find(room=>
+   room.campus===fields.campus && room.grade===fields.grade && room.teachingClass===auth.classId);
+  const types=choices.length===1 ? choices[0].types : scope && this.scopedExamTemplateTypes?.(scope.teachingCategory,fields.grade,fields.date);
+  const scoreHeaders=types?.length ? types.map(type=>`${type.name}(${type.max})`) : ['听力(30)','阅读(50)'];
+  const headers=['姓名','日语班','校区',...scoreHeaders];
+  const sheet=XLSX.utils.aoa_to_sheet([headers]);
+  sheet['!cols']=headers.map(header=>({wch:Math.max(14,header.length*2+2)}));
+  const workbook=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook,sheet,'成绩录入');
+  XLSX.writeFile(workbook,'成绩录入模板.xlsx');
+ };
  function preview(ui,{file,headers,rows,choices,selected,create,roster}){
   document.getElementById('gk2-import-preview')?.remove();const dialog=document.createElement('dialog');dialog.id='gk2-import-preview';dialog.className='gk2-drill';dialog.style.background='var(--surface-1, #fff)';dialog.setAttribute('aria-label','导入成绩预览');
   dialog.innerHTML=`<header><h3>导入成绩预览</h3><button class="secondary" data-cancel>取消</button></header><div class="gk2-drill-body"><label>目标考试<select data-target></select></label><div data-preview></div><p role="status"></p><button class="primary" data-commit>确认导入</button></div>`;
@@ -55,7 +80,7 @@
   };document.body.append(dialog);dialog.showModal();return dialog;
  }
  UI.prototype.importScoresToExistingExam=async function(event,eid){const input=event.target,file=input.files?.[0],exam=this.store.state.data.exams.find(e=>e.id===eid);if(!file||!exam)return;const stamp=version(this);try{const table=await read(file);if(version(this)!==stamp)throw Error('读取期间数据已变化，请重选文件。');preview(this,{file,...table,choices:[exam],selected:eid});}catch(error){Utils.msg(error.message,'error');}finally{input.value='';}};
- UI.prototype.doImportExamFromExcel=async function(){const input=document.getElementById('mi-file'),file=input.files?.[0],name=document.getElementById('mi-ename').value.trim(),date=document.getElementById('mi-edate').value,campus=document.getElementById('mi-campus').value,grade=document.getElementById('mi-grade').value;if(!name||!date||!file)return Utils.msg('请填写考试名称、日期并选择表格。','error');const stamp=version(this);try{const table=await read(file);if(version(this)!==stamp)throw Error('读取期间数据已变化，请重选文件。');const types=table.headers.flatMap(raw=>{const m=String(raw).trim().match(/^(.+?)[(（](\d+(?:\.\d+)?)[)）]$/);return m?[{name:m[1].trim(),max:Number(m[2])}]:[];});const create={id:Utils.id(),name,date,grade,campuses:[campus],types,maxTotal:types.reduce((sum,t)=>sum+t.max,0)};const choices=this.store.state.data.exams.filter(e=>e.name===name&&e.grade===grade&&e.date===date&&(!e.campuses?.length||e.campuses.includes(campus)));
+ UI.prototype.doImportExamFromExcel=async function(){const input=document.getElementById('mi-file'),file=input.files?.[0],fields=importExamFields(),{name,date,campus,grade}=fields;if(!name||!date||!file)return Utils.msg('请填写考试名称、日期并选择表格。','error');const stamp=version(this);try{const table=await read(file);if(version(this)!==stamp)throw Error('读取期间数据已变化，请重选文件。');const types=table.headers.flatMap(raw=>{const m=String(raw).trim().match(/^(.+?)[(（](\d+(?:\.\d+)?)[)）]$/);return m?[{name:m[1].trim(),max:Number(m[2])}]:[];});const create={id:Utils.id(),name,date,grade,campuses:[campus],types,maxTotal:types.reduce((sum,t)=>sum+t.max,0)};const choices=matchingExams(this,fields);
    const auth=window.__gakutenAuth?.getAuth();if(auth?.sharedDirectory)create.classScope=[JSON.stringify([auth.campus,auth.classId])];else if(auth?.mode==='admin'&&window.gk2TeacherAccounts?.sharedDirectoryAvailable()){const state=await window.gk2TeacherAccounts.directoryRequest('roster');const requested=new Set(table.rows.map(row=>String(row['日语班']||'').trim()).filter(Boolean));const classes=Object.values(state.classes).map(room=>room.info).filter(info=>info.campus===campus&&info.grade===grade&&(!requested.size||requested.has(info.teachingClass)));create.classScope=classes.map(info=>JSON.stringify([info.campus,info.teachingClass]));create.sharedParticipants=window.gk2SharedRoster.examParticipants(state,grade,create.classScope);if(version(this)!==stamp)throw Error('读取期间数据已变化，请重选文件。');}
    preview(this,{file,...table,choices,create,selected:choices.length===1?choices[0].id:create.id,roster:exam=>exam===create?this.store.state.data.students.filter(s=>s.grade===grade&&s.campus===campus&&(!auth?.sharedDirectory||s.teachingClass===auth.classId)&&Utils.isStudentInExam(s,exam)):this._getExamRosterStudents(exam)});
   }catch(error){Utils.msg(error.message,'error');}finally{input.value='';}};

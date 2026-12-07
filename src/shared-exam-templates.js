@@ -88,6 +88,10 @@
     };
     const customized = (ui,id) => id===standard.id && enabled() ? standard : (ui.scopedExamTemplates || []).flatMap(item=>
         [...(item.campus?.templates || []),...(item.system?.templates || [])]).find(template=>template.id===id);
+    UI.prototype.scopedExamTemplateTypes = function (category,grade,date) {
+        const id=this.scopedExamDefault(category,grade,date,false);
+        return (customized(this,id) || builtin(id))?.types;
+    };
     UI.prototype.examTemplateRule = function (id) {
         return (customized(this,id) || builtin(id))?.assessmentRule;
     };
