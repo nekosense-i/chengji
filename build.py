@@ -307,14 +307,38 @@ def build(destination):
                     const sharedScopes = identity?.sharedDirectory
                         ? window.gk2TeacherAccounts.classScopes(identity) : null;
                     if (sharedScopes) window.gk2TeacherAccounts.renderClasses(document.getElementById('sb-cls-panel'),identity,true);
-                    const tree = {};''',1)
+                    const tree = Object.create(null);
+                    const studentsForClass = (campus,grade,teachingClass) => {
+                        const grades = tree[campus] ??= Object.create(null);
+                        const classes = grades[grade] ??= Object.create(null);
+                        return classes[teachingClass] ??= [];
+                    };''',1)
     roster = roster.replace('                        if (focus.campuses.length > 0', '''                        if (sharedScopes) {
                             const scope = JSON.stringify([cam,grd,tCls]);
                             if (!sharedScopes.includes(scope) || this.sharedRosterFilter && this.sharedRosterFilter !== scope) return;
                         } else {
                         if (focus.campuses.length > 0''',1)
-    roster = roster.replace('                        if(!tree[cam])','                        }\n                        if(!tree[cam])',1)
+    roster = roster.replace('''                        if(!tree[cam]) tree[cam] = {};
+                        if(!tree[cam][grd]) tree[cam][grd] = {};
+                        if(!tree[cam][grd][tCls]) tree[cam][grd][tCls] = [];
+                        tree[cam][grd][tCls].push(s);
+                    });''','''                        }
+                        studentsForClass(cam,grd,tCls).push(s);
+                    });
+                    for (const scope of sharedScopes || []) {
+                        if (!this.sharedRosterFilter || this.sharedRosterFilter === scope) {
+                            studentsForClass(...JSON.parse(scope));
+                        }
+                    }''',1)
     core = core[:roster_start]+roster+core[roster_end:]
+    class_table = '                                const wrapId = `table-wrap-${idCls}`;'
+    if core.count(class_table) != 1:
+        raise RuntimeError('Roster class table anchor changed')
+    core = core.replace(class_table, '''                                if (students.length === 0) {
+                                    html += '<div class="tree-content">该班暂无学生</div></details>';
+                                    continue;
+                                }
+''' + class_table, 1)
     anchor = '            return { Store, Sync, UI };'
     if core.count(anchor) != 1:
         raise RuntimeError('Production AppCore anchor changed')
