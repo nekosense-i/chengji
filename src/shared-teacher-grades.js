@@ -104,9 +104,9 @@
     async function synchronize() {
         const auth = identity();
         const {store,ui} = window.app || {};
-        if (!auth?.sharedDirectory || !store || inFlight || conflict || document.hidden || !navigator.onLine) return;
+        if (!auth?.sharedDirectory || !store || inFlight || document.hidden || !navigator.onLine) return;
         inFlight = true;
-        if (meter.state !== 'healthy') status('正在同步教师成绩','busy');
+        if (!conflict && meter.state !== 'healthy') status('正在同步教师成绩','busy');
         const data = store.state.data;
         const before = store.state.sharedTeacherBaseline;
         const fingerprint = JSON.stringify(data.scores);
@@ -128,6 +128,8 @@
             }
             window.__gakutenAuth.saveAuth(current);
             if (current.version !== auth.version) ui.initGlobalFilters();
+            ui.refreshTeacherRoster?.(current);
+            if (conflict) return;
             await archiveVerifiedBatch(store,auth);
             const held = store.state.sharedTeacherHeldChanges || [];
             const pending = new Map(held.map(change=>[cell(change),change]));

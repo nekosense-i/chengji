@@ -65,12 +65,13 @@
             ...(teacher === sharedTeacher && { sharedDirectory: true }) };
     };
     async function readSharedTeacher(directory) {
-        const { user, classes } = directory || await directoryRequest('roster');
+        const { user, classes, revision } = directory || await directoryRequest('roster');
         if (user.role !== 'teacher' || !user.active) return null;
         return {
-            ...user,
+            ...user, revision,
             classInfo: Object.values(classes).map(({info}) => info),
-            classes: Object.values(classes).map(({info}) => classKey(info.campus, info.grade, info.teachingClass))
+            classes: Object.values(classes).map(({info}) => classKey(info.campus, info.grade, info.teachingClass)),
+            studentScopes: rosterStudentScopes(classes),
         };
     }
     function cloudScope(identity, teacher) {
@@ -87,11 +88,17 @@
         const options = new Map();
         for (const student of window.app.store.state.data.students) {
             const { campus, grade, teachingClass } = student;
-            if (campus && grade && teachingClass) {
+            if (campus && grade && teachingClass && student.rosterMembership?.archivedAt == null) {
                 options.set(classKey(campus, grade, teachingClass), [campus, grade, teachingClass].join(' · '));
             }
         }
         return options;
+    }
+    function rosterStudentScopes(classes) {
+        return new Map(Object.values(classes).flatMap(({info,students})=>{
+            const scope=classKey(info.campus,info.grade,info.teachingClass);
+            return Object.values(students).map(row=>[row.gakutenId,scope]);
+        }));
     }
     window.gk2TeacherAccounts = {
         sharedDirectoryAvailable: useSharedDirectory,
@@ -168,6 +175,10 @@
         },
         classInfo(identity) {
             return currentTeacher(identity)?.classInfo || [];
+        },
+        rosterStudentScopes,
+        teacherRoster(identity) {
+            return currentTeacher(identity);
         },
         rosterCampuses(identity) {
             return currentTeacher(identity)?.rosterCampuses || [];

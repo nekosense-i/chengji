@@ -299,9 +299,10 @@ def build(destination):
     filters = core[filters_start:filters_end]
     filters = filters.replace('const focus = this.store.state.globalFocus;', '''const rosterFocus = this.getTeacherRosterFocus?.();
                     const focus = rosterFocus || this.store.state.globalFocus;''',1)
-    filters = filters.replace('const students = this.store.state.data.students;', '''const students = rosterFocus ? this.store.state.data.students.filter(row => row.rosterMembership?.archivedAt == null) : this.store.state.data.students;''',1)
+    filters = filters.replace('const students = this.store.state.data.students;', '''const currentRoster = this.cur === 'students' && this.currentRosterStudents;
+                    const students = currentRoster ? this.currentRosterStudents() : this.store.state.data.students;''',1)
     filters = filters.replace("                    if (auth && auth.mode === 'teacher') {", """                    const rosterClasses = rosterFocus ? window.gk2TeacherAccounts.classInfo(auth) :
-                        this.cur === 'students' ? this.sharedAdminRosterClasses || [] : [];
+                        currentRoster ? this.sharedAdminRoster?.classes || [] : [];
                     if (auth && auth.mode === 'teacher' && !rosterFocus) {""",1)
     filters = filters.replace('students.map(s => s.campus)', '[...students, ...rosterClasses].map(s => s.campus)',1)
     filters = filters.replace("&& focus.campuses.length === 0", "&& !rosterFocus && focus.campuses.length === 0",1)
@@ -310,11 +311,17 @@ def build(destination):
     filters = filters.replace("const availableClassesBase = [...new Set(poolPha.map(s => s.teachingClass)", """const availableClassesBase = [...new Set([...poolPha, ...rosterClasses.filter(room =>
                         (!selectedCampuses.length || selectedCampuses.includes(room.campus)) &&
                         (!selectedGrades.length || selectedGrades.includes(room.grade)))].map(s => s.teachingClass)""",1)
+    filters = filters.replace('const preservedClasses = (focus.tClasses || []).filter(Boolean);',
+                              'const preservedClasses = currentRoster ? [] : (focus.tClasses || []).filter(Boolean);',1)
+    filters = filters.replace("if (auth && auth.mode === 'teacher' && auth.classId) preservedClasses.push(auth.classId);",
+                              "if (!currentRoster && auth && auth.mode === 'teacher' && auth.classId) preservedClasses.push(auth.classId);",1)
+    filters = filters.replace('focus.tClasses = (focus.tClasses || []).filter(Boolean);',
+                              'focus.tClasses = (focus.tClasses || []).filter(name => name && (!currentRoster || availableClasses.includes(name)));',1)
     filters = filters.replace('                    try { this.store.silentSave(); } catch(e) {}',
                               '                    if (!rosterFocus) try { this.store.silentSave(); } catch(e) {}',1)
     core = core[:filters_start] + filters + core[filters_end:]
     core = core.replace("if (storedValues && storedValues.length > 0) {",
-                        "if (storedValues && (storedValues.length > 0 || isSidebar && this.getTeacherRosterFocus?.())) {",1)
+                        "if (storedValues && (storedValues.length > 0 || isSidebar && this.cur==='students' && this.currentRosterStudents)) {",1)
     core = core.replace('JSON.stringify(currentOptions) !== JSON.stringify(optionsValues) || singleSelectChanged;',
                         'JSON.stringify(currentOptions) !== JSON.stringify(optionsValues) || singleSelectChanged || panel.dataset.filterCallback !== callbackStr;',1)
     core = core.replace('panel.dataset.singleSelect = String(!!singleSelect);',
@@ -322,7 +329,7 @@ def build(destination):
     core = core.replace('const focus = { ...(this.store.state.globalFocus || {}), ...partial };',
                         'const rosterFocus = this.getTeacherRosterFocus?.();\n                    const focus = { ...(rosterFocus || this.store.state.globalFocus || {}), ...partial };',1)
     core = core.replace('return (this.store.state.data.students || []).filter(s => {\n                        if (focus.campuses',
-                        'return (this.store.state.data.students || []).filter(s => {\n                        if (rosterFocus && s.rosterMembership?.archivedAt != null) return false;\n                        if (focus.campuses',1)
+                        "const students = this.cur==='students' && this.currentRosterStudents ? this.currentRosterStudents() : this.store.state.data.students;\n                    return students.filter(s => {\n                        if (focus.campuses",1)
     core = core.replace('this._countStudentsForFilter({ [key]: this.store.state.globalFocus[key] || [] })',
                         'this._countStudentsForFilter({ [key]: (this.getTeacherRosterFocus?.() || this.store.state.globalFocus)[key] || [] })',1)
     core = core.replace("                onGlobalFilterChange(changedKey = '') {",
@@ -348,6 +355,8 @@ def build(destination):
     roster_end = core.index('                    let html =',roster_start)
     roster = core[roster_start:roster_end]
     roster = roster.replace('const focus = this.store.state.globalFocus;', 'const focus = this.getTeacherRosterFocus?.() || this.store.state.globalFocus;',1)
+    roster = roster.replace('this.store.state.data.students.forEach(s => {',
+                            '(this.currentRosterStudents?.() || this.store.state.data.students).forEach(s => {',1)
     roster = roster.replace('                    const tree = {};','''                    const identity = this._getAuth();
                     const sharedScopes = identity?.sharedDirectory
                         ? window.gk2TeacherAccounts.classScopes(identity) : null;
@@ -376,7 +385,7 @@ def build(destination):
                             studentsForClass(...JSON.parse(scope));
                         }
                     }''',1)
-    roster += '''                    if (!sharedScopes) for (const room of this.sharedAdminRosterClasses || []) {
+    roster += '''                    if (!sharedScopes) for (const room of this.sharedAdminRoster?.classes || []) {
                         const {campus,grade,teachingClass} = room;
                         if (focus.campuses.length && !focus.campuses.includes(campus)) continue;
                         if (focus.grades.length && !focus.grades.includes(grade)) continue;
@@ -385,6 +394,11 @@ def build(destination):
                     }
 '''
     core = core[:roster_start]+roster+core[roster_end:]
+    search_source = '(this.store.state.data.students || [])\n                            .filter(student=>Utils.canReadStudent(student))'
+    if core.count(search_source) != 1:
+        raise RuntimeError('Student search roster anchor changed')
+    core = core.replace(search_source,
+        '(this.currentRosterStudents?.() || this.store.state.data.students || [])\n                            .filter(student=>Utils.canReadStudent(student))',1)
     class_table = '                                const wrapId = `table-wrap-${idCls}`;'
     if core.count(class_table) != 1:
         raise RuntimeError('Roster class table anchor changed')

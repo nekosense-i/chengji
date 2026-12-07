@@ -9,9 +9,26 @@
     const localDate = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
     const emptyFocus = () => ({campuses:[],grades:[],tClasses:[],phases:[],tags:[]});
 
+    UI.prototype.currentRosterStudents = function () {
+        const identity=auth();
+        const members=identity?.sharedDirectory ? directory.teacherRoster(identity)?.studentScopes
+            : identity?.cloudAdmin ? this.sharedAdminRoster?.studentScopes : null;
+        return this.store.state.data.students.filter(student=>{
+            if (student.rosterMembership?.archivedAt != null) return false;
+            if (!identity?.sharedDirectory && !identity?.cloudAdmin) return true;
+            return members?.get(student.id)===JSON.stringify([student.campus,student.grade,student.teachingClass]);
+        });
+    };
+
     UI.prototype.getTeacherRosterFocus = function () {
-        if (this.cur==='students' && auth()?.sharedDirectory) return this.teacherRosterFocus ??= emptyFocus();
-        return null;
+        const identity=auth();
+        if (this.cur!=='students' || !identity?.sharedDirectory) return null;
+        const focus=this.teacherRosterFocus ??= emptyFocus();
+        if (this.sharedRosterFilter && !directory.classScopes(identity).includes(this.sharedRosterFilter)) {
+            this.sharedRosterFilter='';
+            focus.tClasses=[];
+        }
+        return focus;
     };
     UI.prototype.matchesTeacherRosterScope = function (scope,focus,matchClass = true) {
         const [campus,grade]=JSON.parse(scope);
@@ -37,24 +54,37 @@
         window.gk2?.syncShell();
         return true;
     };
+    UI.prototype.refreshTeacherRoster = function (identity) {
+        const revision=directory.teacherRoster(identity)?.revision;
+        if (revision===this.teacherRosterRevision || this.cur!=='students') return;
+        this.teacherRosterRevision=revision;
+        this.initGlobalFilters();
+        this.renderStudents();
+    };
+
+    function acceptAdminRoster(state) {
+        const {ui}=window.app;
+        if (ui.sharedAdminRoster?.revision===state.revision) return;
+        ui.sharedAdminRoster={
+            revision:state.revision,
+            classes:Object.values(state.classes).map(room=>room.info),
+            studentScopes:directory.rosterStudentScopes(state.classes),
+        };
+        if (ui.cur==='students') { ui.initGlobalFilters();ui.renderStudents(); }
+    }
 
     function apply(state) {
         const {ui,store} = window.app;
+        acceptAdminRoster(state);
         const original = store.state.data;
         const data = structuredClone(original);
-        const classes=Object.values(state.classes).map(room=>room.info);
-        const classesChanged=JSON.stringify(ui.sharedAdminRosterClasses)!==JSON.stringify(classes);
         const renamed = actions.applyRenames(state,data);
         const {changed,gradeChanges} = actions.project(state,data,{
             timestamp:Date.now(),effectiveDate:localDate(),
             participates:(student,exam)=>Utils.isStudentInExam(student,exam) && student.grade === exam.grade
         });
         if (gradeChanges.length) throw Error('共享名单包含跨年级的历史学生，请先核对其考试归属。');
-        ui.sharedAdminRosterClasses=classes;
-        if (!changed.length && !renamed) {
-            if (classesChanged && ui.cur==='students') { ui.initGlobalFilters();ui.renderStudents(); }
-            return;
-        }
+        if (!changed.length && !renamed) return;
         const byId = new Map(changed.map(student=>[student.id,student]));
         const known = new Set(data.students.map(student=>student.id));
         data.students = data.students.map(student=>byId.get(student.id) || student)
@@ -78,12 +108,15 @@
     }
 
     async function refresh() {
-        if (!active() || reading || writing || !window.app?.sync?.isEnabled() ||
-            window.app.sync.isPushing || window.app.sync.isPulling || window.app.store.hasPendingDelta()) return;
+        if (!active() || reading || writing || !window.app?.store) return;
         reading = true;
         try {
             const state = await request('roster');
+            if (!active() || writing || state.user?.role!=='admin') return;
+            acceptAdminRoster(state);
             if (state.revision === epoch) return;
+            const {sync,store}=window.app;
+            if (!sync.isEnabled() || sync.isPushing || sync.isPulling || store.hasPendingDelta() || recovery()) return;
             await ensureReady();
             apply(state);
             epoch = state.revision;
@@ -319,7 +352,7 @@
         const match=room=>room.campus===campus && room.grade===grade && room.teachingClass===name;
         if (identity?.sharedDirectory) return this.store.state.data.students.some(row=>match(row) && row.rosterMembership?.archivedAt==null)
             ? null : directory.classInfo(identity).find(match);
-        return active() && this.sharedAdminRosterClasses?.find(match);
+        return active() && this.sharedAdminRoster?.classes.find(match);
     };
 
     UI.prototype.submitSharedRosterBulkEdit = function (ids,fields,tagChange) {
@@ -596,12 +629,15 @@
     const view = UI.prototype.renderStudents;
     UI.prototype.renderStudents = function (...args) {
         const result = view.apply(this,args);
-        if (this.cur === 'students') {showRecovery();if(!recovery())queueMicrotask(refresh);}
+        if (this.cur === 'students') showRecovery();
         return result;
     };
     const refreshVisibleRoster = () => {
-        if (!document.hidden && window.app?.ui?.cur === 'students') refresh();
+        if (!document.hidden) refresh();
     };
+    window.addEventListener('load',refreshVisibleRoster,{once:true});
+    window.addEventListener('gk2-auth-changed',refreshVisibleRoster);
     window.addEventListener('focus',refreshVisibleRoster);
+    document.addEventListener('visibilitychange',refreshVisibleRoster);
     setInterval(refreshVisibleRoster,20000);
 })();
