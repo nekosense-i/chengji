@@ -115,7 +115,8 @@ def build(destination):
         r'''const url=new URL(typeof input==='string'?input:input.url,location.href),method=String(options.method||input?.method||'GET').toUpperCase();
   if (location.protocol==='file:' && url.origin==='https://gakupo.nekosensei.cn' &&
       !url.username && !url.password && !url.hash &&
-      (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname)) &&
+      (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname) ||
+       url.search==='?scope=gakuten-class-edit' && url.pathname==='/api/roster' && method==='POST') &&
       (/^\/api\/(roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) && ['GET','POST'].includes(method) ||
        url.pathname==='/api/session' && ['POST','DELETE'].includes(method))) {
     return nativeFetch(input,{...options,redirect:'error',credentials:'omit'});
@@ -127,7 +128,8 @@ def build(destination):
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && teacherGrades)
     return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.hash &&
-      (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname)) && (
+      (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname) ||
+       url.search==='?scope=gakuten-class-edit' && url.pathname==='/gakupo-directory/roster' && method==='POST') && (
       /^\/gakupo-directory\/(session|roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) &&
           (['GET','POST'].includes(method) || method==='DELETE' && url.pathname.endsWith('/session'))
   )) return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});''',1)
@@ -263,6 +265,13 @@ def build(destination):
                             return;
                         }
                         if (nextValue === oldValue) return close();''',1)
+    group = group.replace('                    const affected = students.filter(matches);', '''                    const cloudRoom = this.canEditEmptyRosterClass?.(kind,campus,grade,oldValue);
+                    const affected = students.filter(student => matches(student) && (!cloudRoom || student.rosterMembership?.archivedAt == null));''',1)
+    group = group.replace('if (!affected.length) return', 'if (!affected.length && !cloudRoom) return',1)
+    group = group.replace('将同时更新该分组中的 ${affected.length} 名学生。',
+                          "${cloudRoom && !affected.length ? '该班暂无学生。' : `将同时更新该分组中的 ${affected.length} 名学生。`}",1)
+    group = group.replace('分组改名会同步更新对应的学生归属与相关考试范围；班级历史中的已结束记录会保留。',
+                          "${cloudRoom && !affected.length ? '班级名称将同步到共享名单。' : '分组改名会同步更新对应的学生归属与相关考试范围；班级历史中的已结束记录会保留。'}",1)
     group = group.replace('                    dialog.showModal();', '''                    dialog.showModal();
                     this.addTeachingCategoryField?.(dialog,kind,campus,grade,oldValue);''',1)
     core = core[:group_start] + group + core[group_end:]
@@ -285,6 +294,41 @@ def build(destination):
                             this.showStudentImportPreview(headers,numberedRows.map(item=>item.row),e.target,numberedRows.map(item=>item.number));""",
         1)
     core = core.replace("                        focus.tClasses = [auth.classId];", "                        if (!auth.sharedDirectory) focus.tClasses = [auth.classId];", 1)
+    filters_start = core.index('                initGlobalFilters()')
+    filters_end = core.index('                applyAuthAccessControl(', filters_start)
+    filters = core[filters_start:filters_end]
+    filters = filters.replace('const focus = this.store.state.globalFocus;', '''const rosterFocus = this.getTeacherRosterFocus?.();
+                    const focus = rosterFocus || this.store.state.globalFocus;''',1)
+    filters = filters.replace('const students = this.store.state.data.students;', '''const students = rosterFocus ? this.store.state.data.students.filter(row => row.rosterMembership?.archivedAt == null) : this.store.state.data.students;''',1)
+    filters = filters.replace("                    if (auth && auth.mode === 'teacher') {", """                    const rosterClasses = rosterFocus ? window.gk2TeacherAccounts.classInfo(auth) :
+                        this.cur === 'students' ? this.sharedAdminRosterClasses || [] : [];
+                    if (auth && auth.mode === 'teacher' && !rosterFocus) {""",1)
+    filters = filters.replace('students.map(s => s.campus)', '[...students, ...rosterClasses].map(s => s.campus)',1)
+    filters = filters.replace("&& focus.campuses.length === 0", "&& !rosterFocus && focus.campuses.length === 0",1)
+    filters = filters.replace('const availableGrades = [...new Set(poolGrd.map(s => s.grade)',
+                              'const availableGrades = [...new Set([...poolGrd, ...rosterClasses.filter(room => !selectedCampuses.length || selectedCampuses.includes(room.campus))].map(s => s.grade)',1)
+    filters = filters.replace("const availableClassesBase = [...new Set(poolPha.map(s => s.teachingClass)", """const availableClassesBase = [...new Set([...poolPha, ...rosterClasses.filter(room =>
+                        (!selectedCampuses.length || selectedCampuses.includes(room.campus)) &&
+                        (!selectedGrades.length || selectedGrades.includes(room.grade)))].map(s => s.teachingClass)""",1)
+    filters = filters.replace('                    try { this.store.silentSave(); } catch(e) {}',
+                              '                    if (!rosterFocus) try { this.store.silentSave(); } catch(e) {}',1)
+    core = core[:filters_start] + filters + core[filters_end:]
+    core = core.replace("if (storedValues && storedValues.length > 0) {",
+                        "if (storedValues && (storedValues.length > 0 || isSidebar && this.getTeacherRosterFocus?.())) {",1)
+    core = core.replace('JSON.stringify(currentOptions) !== JSON.stringify(optionsValues) || singleSelectChanged;',
+                        'JSON.stringify(currentOptions) !== JSON.stringify(optionsValues) || singleSelectChanged || panel.dataset.filterCallback !== callbackStr;',1)
+    core = core.replace('panel.dataset.singleSelect = String(!!singleSelect);',
+                        'panel.dataset.singleSelect = String(!!singleSelect);\n                        panel.dataset.filterCallback = callbackStr;',1)
+    core = core.replace('const focus = { ...(this.store.state.globalFocus || {}), ...partial };',
+                        'const rosterFocus = this.getTeacherRosterFocus?.();\n                    const focus = { ...(rosterFocus || this.store.state.globalFocus || {}), ...partial };',1)
+    core = core.replace('return (this.store.state.data.students || []).filter(s => {\n                        if (focus.campuses',
+                        'return (this.store.state.data.students || []).filter(s => {\n                        if (rosterFocus && s.rosterMembership?.archivedAt != null) return false;\n                        if (focus.campuses',1)
+    core = core.replace('this._countStudentsForFilter({ [key]: this.store.state.globalFocus[key] || [] })',
+                        'this._countStudentsForFilter({ [key]: (this.getTeacherRosterFocus?.() || this.store.state.globalFocus)[key] || [] })',1)
+    core = core.replace("                onGlobalFilterChange(changedKey = '') {",
+                        "                onGlobalFilterChange(changedKey = '') {\n                    if (this.applyTeacherRosterFilter?.(changedKey)) return;",1)
+    core = core.replace('                resetGlobalFocus() {',
+                        "                resetGlobalFocus() {\n                    if (this.applyTeacherRosterFilter?.('reset')) return;",1)
     access_anchor = "                    const focus = this.store.state.globalFocus || { campuses: [], grades: [], phases: [], tClasses: [], tags: [] };"
     access_start = core.index('                applyAuthAccessControl(auth = null) {')
     access_end = core.index('                _readSidebarFocusFromDom(', access_start)
@@ -303,6 +347,7 @@ def build(destination):
     roster_start = core.index('                renderStudents()')
     roster_end = core.index('                    let html =',roster_start)
     roster = core[roster_start:roster_end]
+    roster = roster.replace('const focus = this.store.state.globalFocus;', 'const focus = this.getTeacherRosterFocus?.() || this.store.state.globalFocus;',1)
     roster = roster.replace('                    const tree = {};','''                    const identity = this._getAuth();
                     const sharedScopes = identity?.sharedDirectory
                         ? window.gk2TeacherAccounts.classScopes(identity) : null;
@@ -315,7 +360,8 @@ def build(destination):
                     };''',1)
     roster = roster.replace('                        if (focus.campuses.length > 0', '''                        if (sharedScopes) {
                             const scope = JSON.stringify([cam,grd,tCls]);
-                            if (!sharedScopes.includes(scope) || this.sharedRosterFilter && this.sharedRosterFilter !== scope) return;
+                            if (!sharedScopes.includes(scope) || !this.matchesTeacherRosterScope(scope,focus)) return;
+                            if (focus.tags.length && !focus.tags.some(tag => s.tags?.includes(tag))) return;
                         } else {
                         if (focus.campuses.length > 0''',1)
     roster = roster.replace('''                        if(!tree[cam]) tree[cam] = {};
@@ -326,10 +372,18 @@ def build(destination):
                         studentsForClass(cam,grd,tCls).push(s);
                     });
                     for (const scope of sharedScopes || []) {
-                        if (!this.sharedRosterFilter || this.sharedRosterFilter === scope) {
+                        if (this.matchesTeacherRosterScope(scope,focus) && !focus.tags.length) {
                             studentsForClass(...JSON.parse(scope));
                         }
                     }''',1)
+    roster += '''                    if (!sharedScopes) for (const room of this.sharedAdminRosterClasses || []) {
+                        const {campus,grade,teachingClass} = room;
+                        if (focus.campuses.length && !focus.campuses.includes(campus)) continue;
+                        if (focus.grades.length && !focus.grades.includes(grade)) continue;
+                        if (focus.tClasses.length && !focus.tClasses.includes(teachingClass)) continue;
+                        studentsForClass(campus,grade,teachingClass);
+                    }
+'''
     core = core[:roster_start]+roster+core[roster_end:]
     class_table = '                                const wrapId = `table-wrap-${idCls}`;'
     if core.count(class_table) != 1:
@@ -584,6 +638,11 @@ def build(destination):
     core = core.replace(total_anchor, '  this._mergeDerivedTotal(a,b,out);\n' + total_anchor, 1)
     features_path = re.search(r'assets/app/features\.[a-f0-9]+\.js', html)[0]
     features = (ROOT / features_path).read_text()
+    roster_scope = 'const scope=ui.store.state.globalFocus||{},scopeFields='
+    if features.count(roster_scope) != 1:
+        raise RuntimeError('Teacher roster toolbar scope anchor changed')
+    features = features.replace(roster_scope,
+        'const scope=ui.getTeacherRosterFocus?.()||ui.store.state.globalFocus||{},scopeFields=', 1)
     import_start=features.index('/* Stage an existing-exam import before changing data.')
     import_end=features.index('\n})();',import_start)+len('\n})();')
     old_import=features[import_start:import_end]

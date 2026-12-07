@@ -227,7 +227,9 @@
                 }
                 if (teacher.classes.length === 1) return;
             }
-            const scopes = teacher.classes.filter(scope=>classes.has(scope) || identity.sharedDirectory);
+            const focus=roster && ui.getTeacherRosterFocus?.();
+            const scopes = teacher.classes.filter(scope=>(classes.has(scope) || identity.sharedDirectory) &&
+                (!focus || ui.matchesTeacherRosterScope(scope,focus,false)));
             if (scopes.length < (showSingle ? 1 : 2)) return;
             const selected = roster ? window.app.ui.sharedRosterFilter || '' : classKey(identity.campus, identity.grade, identity.classId);
             if (examView) {
@@ -246,8 +248,7 @@
                     const latest = currentTeacher(identity);
                     if (!latest || scope && !latest.classes.includes(scope)) return;
                     if (roster) {
-                        window.app.ui.sharedRosterFilter = scope;
-                        window.app.ui.renderStudents();
+                        ui.applyTeacherRosterFilter('class',scope);
                         return;
                     }
                     ui.sharedExamClassFilter = null;

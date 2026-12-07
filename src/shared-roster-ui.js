@@ -7,18 +7,54 @@
     const active = () => auth()?.mode === 'admin';
     let reading, writing, epoch;
     const localDate = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
+    const emptyFocus = () => ({campuses:[],grades:[],tClasses:[],phases:[],tags:[]});
+
+    UI.prototype.getTeacherRosterFocus = function () {
+        if (this.cur==='students' && auth()?.sharedDirectory) return this.teacherRosterFocus ??= emptyFocus();
+        return null;
+    };
+    UI.prototype.matchesTeacherRosterScope = function (scope,focus,matchClass = true) {
+        const [campus,grade]=JSON.parse(scope);
+        return (!focus.campuses.length || focus.campuses.includes(campus)) &&
+            (!focus.grades.length || focus.grades.includes(grade)) &&
+            (!focus.phases.length || focus.phases.includes(Utils.calculatePhase(grade,localDate()))) &&
+            (!matchClass || !this.sharedRosterFilter || this.sharedRosterFilter===scope);
+    };
+    UI.prototype.applyTeacherRosterFilter = function (changed,scope) {
+        const focus=this.getTeacherRosterFocus();
+        if (!focus) return false;
+        if (changed==='class') {
+            this.sharedRosterFilter=scope;
+            focus.tClasses=scope ? [JSON.parse(scope)[2]] : [];
+            focus.tags=[];
+        } else {
+            this.teacherRosterFocus=changed==='reset' ? emptyFocus() : this._readSidebarFocusFromDom(changed);
+            if (['campuses','grades','phases','reset'].includes(changed)) this.sharedRosterFilter='';
+            this.teacherRosterFocus.tClasses=this.sharedRosterFilter ? [JSON.parse(this.sharedRosterFilter)[2]] : [];
+        }
+        this.initGlobalFilters();
+        this.renderStudents();
+        window.gk2?.syncShell();
+        return true;
+    };
 
     function apply(state) {
         const {ui,store} = window.app;
         const original = store.state.data;
         const data = structuredClone(original);
+        const classes=Object.values(state.classes).map(room=>room.info);
+        const classesChanged=JSON.stringify(ui.sharedAdminRosterClasses)!==JSON.stringify(classes);
         const renamed = actions.applyRenames(state,data);
         const {changed,gradeChanges} = actions.project(state,data,{
             timestamp:Date.now(),effectiveDate:localDate(),
             participates:(student,exam)=>Utils.isStudentInExam(student,exam) && student.grade === exam.grade
         });
         if (gradeChanges.length) throw Error('共享名单包含跨年级的历史学生，请先核对其考试归属。');
-        if (!changed.length && !renamed) return;
+        ui.sharedAdminRosterClasses=classes;
+        if (!changed.length && !renamed) {
+            if (classesChanged && ui.cur==='students') { ui.initGlobalFilters();ui.renderStudents(); }
+            return;
+        }
         const byId = new Map(changed.map(student=>[student.id,student]));
         const known = new Set(data.students.map(student=>student.id));
         data.students = data.students.map(student=>byId.get(student.id) || student)
@@ -245,12 +281,45 @@
     };
 
     UI.prototype.submitSharedGroupRename = function (field,original,name,campus,grade) {
+        const identity=auth();
+        if (identity?.sharedDirectory) {
+            const room=this.canEditEmptyRosterClass(field,campus,grade,original);
+            if (!room) {
+                Utils.msg('教师可更改本人负责的空班名称。其他分组改名请由管理员处理。','error');
+                return Promise.resolve(false);
+            }
+            return (async()=>{
+                try {
+                    const result=await request('roster?scope=gakuten-class-edit',{
+                        userId:identity.teacherId,classId:room.id,original,name,
+                    });
+                    if (this.sharedRosterFilter===JSON.stringify([campus,grade,original])) {
+                        this.sharedRosterFilter=JSON.stringify([campus,grade,name]);
+                        this.teacherRosterFocus.tClasses=[name];
+                    }
+                    await directory.acceptRosterUpdate(identity,result);
+                    this.initGlobalFilters();
+                    this.renderStudents();
+                    window.gk2?.syncShell();
+                    Utils.msg('班级名称已保存到云端。','success');
+                    return true;
+                } catch (error) { Utils.msg(error.message,'error');return false; }
+            })();
+        }
         if (!active()) return null;
         if (field === 'grade' && this.store.state.data.exams.some(exam=>exam.grade===original)) {
             Utils.msg('该年级已有考试，请先核对历史归属。','error');
             return Promise.resolve(false);
         }
         return update({kind:'rename-group',field,original,name,campus,grade});
+    };
+    UI.prototype.canEditEmptyRosterClass = function (field,campus,grade,name) {
+        const identity=auth();
+        if (field!=='teachingClass') return null;
+        const match=room=>room.campus===campus && room.grade===grade && room.teachingClass===name;
+        if (identity?.sharedDirectory) return this.store.state.data.students.some(row=>match(row) && row.rosterMembership?.archivedAt==null)
+            ? null : directory.classInfo(identity).find(match);
+        return active() && this.sharedAdminRosterClasses?.find(match);
     };
 
     UI.prototype.submitSharedRosterBulkEdit = function (ids,fields,tagChange) {
