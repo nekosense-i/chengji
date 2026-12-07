@@ -618,16 +618,16 @@ window.gk2IconMarkup = function(name) {
             </div>
         </div>
         
-        <div class="mb-sm">
-            <button type="button" class="secondary btn--compact" onclick="window.app.ui.downloadScoreImportTemplate()">下载成绩录入模板</button>
-        </div>
         <div class="mb-md">
             <input type="file" id="mi-file" accept=".xlsx, .xls" class="input--full" style="border: 2px dashed var(--primary); padding: 25px 20px; border-radius: 8px; background: var(--accent-soft); color: var(--primary); cursor: pointer; text-align:center; font-weight:600;">
         </div>
 
-        <div class="dialog-footer" style="margin-top:0;">
-            <button class="secondary" onclick="document.getElementById('modal-import-exam').close()">取消</button>
-            <button class="success" onclick="window.app.ui.doImportExamFromExcel()">开始导入数据</button>
+        <div class="dialog-footer" style="margin-top:0; justify-content:space-between; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="secondary btn--compact" onclick="window.app.ui.downloadScoreImportTemplate()">下载成绩录入模板</button>
+            <div class="flex-row" style="gap:inherit; margin-inline-start:auto;">
+                <button class="secondary" onclick="document.getElementById('modal-import-exam').close()">取消</button>
+                <button class="success" onclick="window.app.ui.doImportExamFromExcel()">开始导入数据</button>
+            </div>
         </div>
     </dialog>
 
