@@ -498,9 +498,11 @@
         dialog.showModal();
     };
 
-    function openTeacherRoster(ui,identity,workbook) {
-        const campuses=directory.rosterCampuses(identity);
-        if (!campuses.length) {
+    function openRosterDialog(ui,identity,workbook,adminState) {
+        const isAdmin=Boolean(adminState);
+        const classes=isAdmin ? Object.values(adminState.classes).map(({info})=>info) : directory.classInfo(identity);
+        const campuses=isAdmin ? [...new Set(classes.map(room=>room.campus))] : directory.rosterCampuses(identity);
+        if (!isAdmin && !campuses.length) {
             if (workbook?.input) workbook.input.value='';
             return Utils.msg('请联系管理员开通可自助管理的校区。','error');
         }
@@ -554,14 +556,29 @@
             for (const [value,label] of items) select.add(new Option(label,value));
             return select;
         };
-        const classes=directory.classInfo(identity).filter(info=>campuses.includes(info.campus));
-        const target=options([['','请选择校区、年级和教学班'],...classes.map(info=>[
+        const eligible=classes.filter(info=>campuses.includes(info.campus));
+        const target=options([['','请选择校区、年级和教学班'],...eligible.map(info=>[
             info.id,[info.campus,info.grade,info.teachingClass].join(' · ')
         ])]);
         target.required=true;
-        const filteredClass=classes.find(info=>JSON.stringify([info.campus,info.grade,info.teachingClass])===ui.sharedRosterFilter);
+        const focus=ui.store.state.globalFocus;
+        const matches=isAdmin && focus.tClasses.length===1 ? eligible.filter(info=>
+            focus.tClasses.includes(info.teachingClass) &&
+            (!focus.campuses.length || focus.campuses.includes(info.campus)) &&
+            (!focus.grades.length || focus.grades.includes(info.grade))) : [];
+        const filteredClass=isAdmin ? (matches.length===1 ? matches[0] : null) :
+            eligible.find(info=>JSON.stringify([info.campus,info.grade,info.teachingClass])===ui.sharedRosterFilter);
         if (filteredClass) target.value=filteredClass.id;
-        const campus=options(campuses.map(name=>[name,name]));
+        const campus=isAdmin ? document.createElement('input') : options(campuses.map(name=>[name,name]));
+        const campusList=document.createElement('datalist');
+        if (isAdmin) {
+            campusList.id='gk2-roster-admin-campuses';
+            for (const name of campuses) campusList.append(new Option(name,name));
+            campus.setAttribute('list',campusList.id);
+            campus.placeholder='请选择或输入校区';
+            campus.maxLength=80;
+            campus.value=focus.campuses.length===1 ? focus.campuses[0] : '';
+        }
         if (campuses.includes(identity.campus)) campus.value=identity.campus;
         const category=options([['gaokao','高考日语'],['study-abroad','留学']]);
         campus.required=category.required=!workbook;
@@ -600,7 +617,7 @@
                 input.placeholder=placeholder;
                 controls[key]=input;
             }
-            controls.grade.value=identity.grade;
+            controls.grade.value=isAdmin ? (focus.grades.length===1 ? focus.grades[0] : '') : identity.grade;
             controls.grade.required=controls.teachingClass.required=true;
             const existingButton=document.createElement('button');
             const newButton=document.createElement('button');
@@ -624,7 +641,8 @@
                     field('原行政班（选填）',controls.adminClass);
                 } else {
                     note.textContent='填写班级信息，可同时添加一名学生。';
-                    field('校区',campus);
+                    const campusField=field('校区',campus);
+                    if (isAdmin) campusField.append(campusList);
                     field('年级',controls.grade);
                     field('教学班',controls.teachingClass);
                     field('教学类别',category);
@@ -644,8 +662,8 @@
             };
             existingButton.onclick=()=>{if(!existing)showMode(true);};
             newButton.onclick=()=>{if(existing)showMode(false);};
-            showMode(classes.length>0);
-            existingButton.disabled=!classes.length;
+            showMode(eligible.length>0);
+            existingButton.disabled=!eligible.length;
             body.replaceChildren(modes,grid,preview);
         }
         confirm.textContent=checkLabel;
@@ -681,7 +699,7 @@
             confirm.textContent='确认保存';
         };
         confirm.onclick=async()=>{
-            if (busy || auth()?.teacherId!==identity.teacherId) return;
+            if (busy || (isAdmin ? !auth()?.cloudAdmin : auth()?.teacherId!==identity.teacherId)) return;
             let rows,room;
             const fields=[...grid.querySelectorAll('input,select')];
             if (workbook) {
@@ -692,10 +710,12 @@
                     if (input instanceof HTMLInputElement) input.value=input.value.trim();
                     if (!input.reportValidity()) return;
                 }
-                room=existing ? classes.find(info=>info.id===target.value) : null;
+                room=existing ? eligible.find(info=>info.id===target.value) : null;
                 if (/^[0-9０-９]+$/.test(controls.adminClass.value)) controls.adminClass.value+='班';
+                const grade=controls.grade.value;
                 rows=[{name:controls.name.value,adminClass:controls.adminClass.value,
-                    grade:room?.grade ?? controls.grade.value,teachingClass:room?.teachingClass ?? controls.teachingClass.value}];
+                    grade:room?.grade ?? (isAdmin && /^20[0-9]{2}$/.test(grade) ? grade+'级' : grade),
+                    teachingClass:room?.teachingClass ?? controls.teachingClass.value}];
             }
             busy=true;
             const locked=[...fields,...modes.querySelectorAll('button:enabled')];
@@ -703,6 +723,18 @@
             confirm.disabled=cancel.disabled=close.disabled=true;
             try {
                 if (batch) {
+                    if (isAdmin) {
+                        const saved=await update(batch);
+                        if (saved || recovery()) dialog.close();
+                        else reset();
+                        if (saved && ui.cur==='students') {
+                            const {campus,grade,teachingClass,name}=batch.profile;
+                            ui.store.state.globalFocus={...emptyFocus(),campuses:[campus],grades:[grade],tClasses:[teachingClass]};
+                            if (name) ui.pendingRosterStudent={admin:true,id:'gakupo:'+batch.studentId};
+                            ui.refresh();
+                        }
+                        return;
+                    }
                     const saved=await request('roster-import?scope=gakuten-roster',{...batch,mode:'commit'});
                     if (dialog.open) dialog.close();
                     if (!workbook && saved.summary.addedStudents && auth()?.teacherId===identity.teacherId && ui.cur==='students') {
@@ -724,8 +756,25 @@
                 } else {
                     const data={userId:identity.teacherId,campus:room?.campus ?? campus.value,
                         teachingCategory:room ? (room.teachingCategory==='study-abroad' ? 'study-abroad' : 'gaokao') : category.value,rows};
-                    const summary=await request('roster-import?scope=gakuten-roster',{...data,mode:'preview'});
-                    if (!dialog.open || auth()?.teacherId!==identity.teacherId) return;
+                    let summary,command;
+                    if (isAdmin) {
+                        const current=await request('roster');
+                        if (!dialog.open || !auth()?.cloudAdmin) return;
+                        command={kind:'add',profile:{...rows[0],campus:data.campus},
+                            newClass:!existing,targetClassId:room?.id,teachingCategory:data.teachingCategory,
+                            studentId:crypto.randomUUID(),classId:crypto.randomUUID()};
+                        try {
+                            actions.makeChanges(current,command);
+                        } catch (error) {
+                            confirmationCard(error.message,true);
+                            return;
+                        }
+                        summary={addedClasses:Number(!existing),addedStudents:Number(Boolean(rows[0].name)),
+                            classes:rows,needsReview:[],skipped:[]};
+                    } else {
+                        summary=await request('roster-import?scope=gakuten-roster',{...data,mode:'preview'});
+                        if (!dialog.open || auth()?.teacherId!==identity.teacherId) return;
+                    }
                     if (workbook) {
                         table(summary);
                     } else {
@@ -750,7 +799,7 @@
                         }
                     }
                     if (!blocked && !summary.needsReview.length && (summary.addedClasses || summary.addedStudents)) {
-                        batch={...data,operationId:crypto.randomUUID(),previewToken:summary.previewToken};
+                        batch=command || {...data,operationId:crypto.randomUUID(),previewToken:summary.previewToken};
                         confirm.textContent='确认保存';
                     }
                 }
@@ -792,13 +841,25 @@
     const importPreview=UI.prototype.showStudentImportPreview;
     UI.prototype.showStudentImportPreview=function(headers,rows,input,rowNumbers) {
         const identity=auth();
-        if (identity?.sharedDirectory) return openTeacherRoster(this,identity,{headers,rows,input,rowNumbers});
+        if (identity?.sharedDirectory) return openRosterDialog(this,identity,{headers,rows,input,rowNumbers});
         return importPreview.call(this,headers,rows,input);
     };
     const addStudent=UI.prototype.openAddStudentModal;
-    UI.prototype.openAddStudentModal=function(...args) {
+    UI.prototype.openAddStudentModal=async function(...args) {
         const identity=auth();
-        return identity?.sharedDirectory ? openTeacherRoster(this,identity) : addStudent.apply(this,args);
+        if (identity?.sharedDirectory) return openRosterDialog(this,identity);
+        if (!identity?.cloudAdmin) return addStudent.apply(this,args);
+        if (this.openingAdminRosterDialog || document.getElementById('student-import-preview-modal').open) return;
+        this.openingAdminRosterDialog=true;
+        try {
+            const state=await request('roster');
+            if (auth()?.cloudAdmin && state.user?.role==='admin') openRosterDialog(this,identity,null,state);
+            else Utils.msg('请重新登录管理员账号。','error');
+        } catch (error) {
+            Utils.msg(error.message,'error');
+        } finally {
+            this.openingAdminRosterDialog=false;
+        }
     };
 
     const view = UI.prototype.renderStudents;
@@ -832,7 +893,7 @@
         if (this.cur === 'students') {
             showRecovery();
             const pending=this.pendingRosterStudent;
-            if (pending && auth()?.teacherId===pending.teacherId) {
+            if (pending && (pending.admin ? auth()?.cloudAdmin : auth()?.teacherId===pending.teacherId)) {
                 const row=document.querySelector('#tree-container-students .stu-checkbox[value="'+CSS.escape(pending.id)+'"]')?.closest('tr');
                 if (row) {
                     this.pendingRosterStudent=null;

@@ -64,16 +64,25 @@
         if (command.kind === 'add') {
             const profile = Object.fromEntries(profileFields.map(field=>[field,command.profile[field] || '']));
             const group = groups.get(scopeKey(profile));
+            if (command.targetClassId && group?.id!==command.targetClassId) throw Error('目标教学班已变更，请重新选择。');
+            if (command.newClass && group) throw Error('此校区和年级已有同名教学班，请修改班名或切换添加方式。');
             const id = command.studentId;
-            if (typeof id !== 'string' || !id) throw Error('缺少稳定的学生编号。');
-            if ([...students.values()].some(record=>scopeKey(record)===scopeKey(profile) && record.name===profile.name)) throw Error('该班学生名单已有同名记录，请先核对身份。');
+            const addStudent=Boolean(profile.name) || !command.newClass;
+            if (addStudent && (typeof id !== 'string' || !id)) throw Error('缺少稳定的学生编号。');
+            if (addStudent && [...students.values()].some(record=>record.classId===group?.id && record.name===profile.name)) {
+                throw Error('「'+profile.teachingClass+'」已存在名为「'+profile.name+'」的学生，请先核对身份。');
+            }
             const classId = group?.id || command.classId;
             if (typeof classId !== 'string' || !classId) throw Error('缺少稳定的班级编号。');
             const [campus,grade,teachingClass] = scopeFields.map(field=>profile[field]);
             const record = { ...profile,id,classId,tags:[],avatar:'' };
             return group
                 ? [change(studentPath(record),undefined,record)]
-                : [change([classId],undefined,{info:{id:classId,campus,grade,teachingClass,name:campus+' '+teachingClass},students:{[id]:record}})];
+                : [change([classId],undefined,{
+                    info:{id:classId,campus,grade,teachingClass,name:campus+' '+teachingClass,
+                        ...(command.newClass && {teachingCategory:command.teachingCategory})},
+                    students:addStudent ? {[id]:record} : {}
+                })];
         }
 
         if (command.kind === 'edit-many') {
