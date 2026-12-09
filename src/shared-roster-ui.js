@@ -110,19 +110,28 @@
 
     async function refresh() {
         if (!active() || reading || writing || !window.app?.store) return;
+        const {ui,sync,store}=window.app;
         reading = true;
+        if (ui.sharedAdminRosterError) {
+            ui.sharedAdminRosterError=null;
+            if (ui.cur==='students' && !ui.sharedAdminRoster) ui.renderStudents();
+        }
         try {
             const state = await request('roster');
-            if (!active() || writing || state.user?.role!=='admin') return;
+            if (!active() || writing) return;
+            if (state.user?.role!=='admin') throw Object.assign(Error('请重新登录管理员账号。'),{status:403});
             acceptAdminRoster(state);
             if (state.revision === epoch) return;
-            const {sync,store}=window.app;
             if (!sync.isEnabled() || sync.isPushing || sync.isPulling || store.hasPendingDelta() || recovery()) return;
             await ensureReady();
             apply(state);
             epoch = state.revision;
         } catch (error) {
-            if (error.status !== 401 && error.status !== 403) Utils.msg(error.message,'error');
+            if (!active()) return;
+            if (!ui.sharedAdminRoster) {
+                ui.sharedAdminRosterError=error;
+                if (ui.cur==='students') ui.renderStudents();
+            } else if (error.status !== 401 && error.status !== 403) Utils.msg(error.message,'error');
         } finally {
             reading = false;
         }
@@ -711,6 +720,31 @@
 
     const view = UI.prototype.renderStudents;
     UI.prototype.renderStudents = function (...args) {
+        if (this.cur==='students' && auth()?.cloudAdmin && !this.sharedAdminRoster) {
+            const container=document.getElementById('tree-container-students');
+            const error=this.sharedAdminRosterError;
+            const expired=error?.status===401 || error?.status===403;
+            container.innerHTML=Utils.getEmptyStateHTML(
+                error ? '暂时无法读取共享名单' : '正在读取共享名单',
+                expired ? '管理员会话已失效，请重新登录。' : error ? '请重试载入名单。' : '正在连接云端学生目录。',
+                'clipboard'
+            );
+            if (error) {
+                const button=document.createElement('button');
+                button.type='button';
+                button.className='secondary';
+                button.textContent=expired ? '重新登录' : '重新加载名单';
+                button.onclick=expired ? ()=>{
+                    window.__gakutenAuth.clearAuth();
+                    location.reload();
+                } : refresh;
+                container.firstElementChild.append(button);
+            } else if (!reading) {
+                refresh();
+            }
+            showRecovery();
+            return;
+        }
         const result = view.apply(this,args);
         if (this.cur === 'students') {
             showRecovery();

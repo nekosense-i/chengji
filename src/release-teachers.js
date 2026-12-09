@@ -12,6 +12,7 @@
         const scope = route === 'roster' && method === 'GET' || route === 'session' && method === 'POST';
         const response = await fetch(directoryBase + route + (scope ? '?scope=gakuten-roster' : ''), {
             method,
+            ...(route === 'roster' && method === 'GET' && {signal:AbortSignal.timeout(10000)}),
             headers: {
                 ...(body && { 'Content-Type': 'application/json' }),
                 ...(token && { Authorization: 'Bearer ' + token })
