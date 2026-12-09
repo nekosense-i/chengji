@@ -9,6 +9,24 @@
     const localDate = () => new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai'}).format(new Date());
     const emptyFocus = () => ({campuses:[],grades:[],tClasses:[],phases:[],tags:[]});
 
+    function rosterReviewMessage(ui,campus,{name,adminClass,grade,teachingClass}) {
+        const comparableClass=value=>String(value || '').trim().replace(/^[-—]$/,'').replace(/^([0-9０-９]+)$/,'$1班');
+        const requestedAdminClass=comparableClass(adminClass);
+        const classes=new Set();
+        for (const student of ui.currentRosterStudents()) {
+            if (student.campus!==campus || student.grade!==grade || student.name?.trim()!==name) continue;
+            const currentAdminClass=comparableClass(student.adminClass);
+            if (!requestedAdminClass || !currentAdminClass || currentAdminClass===requestedAdminClass) classes.add(student.teachingClass);
+        }
+        if (classes.has(teachingClass)) {
+            return '当前教学班已有名为「'+name+'」的档案。请核对身份和原行政班；原行政班可在本人负责的班级名单中编辑。';
+        }
+        if (classes.size) {
+            return '「'+[...classes].join('」「')+'」已有名为「'+name+'」的在册学生。若是同一人，请使用「批量调班」保留原档案和成绩；若两班未同时授权，请联系管理员。';
+        }
+        return '同校区、同年级有可能重复的在册或历史档案，该记录可能超出你可查看的范围。请联系管理员核对「'+name+'」；若是同一人，请办理调班或恢复原档案。';
+    }
+
     UI.prototype.currentRosterStudents = function () {
         const identity=auth();
         const members=identity?.sharedDirectory ? directory.teacherRoster(identity)?.studentScopes
@@ -683,7 +701,7 @@
             if (summary.needsReview.length) {
                 const warning=document.createElement('p');
                 warning.className='dialog-warning';
-                warning.textContent='第 '+summary.needsReview.join('、')+' 行可能已有学生档案。请先从表中移出这些行，核对身份后处理。';
+                warning.textContent='第 '+summary.needsReview.join('、')+' 行可能与同校区、同年级的在册或历史档案重复。请先从表中移出这些行；看不到原档案时，请联系管理员核对。';
                 preview.append(warning);
             }
         };
@@ -786,7 +804,7 @@
                             confirmationCard(existing ? '目标班级「'+fullClass+'」已变更。请关闭窗口并重新选择。' :
                                 '「'+fullClass+'」已存在。请修改班名，或切换到「为现有班级添加新学生」。',true);
                         } else if (summary.needsReview.length) {
-                            confirmationCard('「'+name+'」可能已有学生档案。请核对其所在班级和原行政班后再试。',true);
+                            confirmationCard(rosterReviewMessage(ui,data.campus,{...rows[0],grade,teachingClass}),true);
                         } else if (summary.skipped.length) {
                             confirmationCard('「'+teachingClass+'」已存在名为「'+name+'」的学生，已跳过重复记录。请核对姓名和原行政班。',true);
                         } else if (!summary.addedClasses && !summary.addedStudents) {
