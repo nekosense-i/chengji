@@ -209,3 +209,48 @@ button.gk2-assigned-class-option[aria-pressed="true"] {
     background: rgba(100, 81, 207, .10);
     font-weight: 600;
 }
+
+#student-import-preview-modal.gk2-teacher-roster-add {
+    box-sizing: border-box;
+    width: min(960px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+    padding: clamp(16px, 4vw, 32px);
+    overflow: auto;
+}
+.gk2-teacher-roster-add .dialog-header {
+    display: grid;
+    justify-content: start;
+    gap: 6px;
+}
+.gk2-teacher-roster-add .dialog-input-list {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.gk2-teacher-roster-add :is(.gk2-roster-add-modes, .mapping-grid) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.gk2-roster-add-modes {
+    margin-bottom: 16px;
+}
+.gk2-roster-add-modes button[aria-pressed="true"] {
+    border-color: var(--primary);
+    color: var(--primary-dark, #5141b6);
+    background: rgba(100, 81, 207, .10);
+}
+.gk2-roster-add-wide {
+    grid-column: 1 / -1;
+}
+.gk2-roster-add-preview:not(:empty) {
+    margin-top: 16px;
+}
+@media (max-width: 540px) {
+    .gk2-teacher-roster-add :is(.gk2-roster-add-modes, .mapping-grid) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
