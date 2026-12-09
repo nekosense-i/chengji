@@ -22,7 +22,7 @@
             return '当前教学班已有名为「'+name+'」的档案。请核对身份和原行政班；原行政班可在本人负责的班级名单中编辑。';
         }
         if (classes.size) {
-            return '「'+[...classes].join('」「')+'」已有名为「'+name+'」的在册学生。若是同一人，请使用「批量调班」保留原档案和成绩；若两班未同时授权，请联系管理员。';
+            return '「'+[...classes].join('」「')+'」已有名为「'+name+'」的在册学生。若是同一人，且两班同校区、同年级、同教学类别，请从原班使用「批量调班」保留原档案和成绩。';
         }
         return '同校区、同年级有可能重复的在册或历史档案，该记录可能超出你可查看的范围。请联系管理员核对「'+name+'」；若是同一人，请办理调班或恢复原档案。';
     }
@@ -418,12 +418,13 @@
         if (!ids.length || ids.length>500) return Utils.msg('每次请选择 1 至 500 名学生。','error');
         const students=new Map(this.store.state.data.students.map(student=>[student.id,student]));
         const classes=directory.classInfo(identity);
+        const transferClasses=this.teacherExamClasses ?? classes;
         const dialog=document.createElement('dialog');
         dialog.className='dialog-shell dialog--lg gk2-roster-bulk-dialog';
         dialog.setAttribute('aria-label','批量调班');
         dialog.innerHTML=`
             <header class="gk2-roster-dialog-header"><div><h3>批量调班</h3>
-            <p>可在本人负责的同校区、同年级班级之间调整。当前名单立即更新，调班当天的旧考试仍归原班。</p></div></header>
+            <p>可将本人负责班级的学生调入同校区、同年级、同教学类别的班级。当前名单立即更新，调班当天的旧考试仍归原班。</p></div></header>
             <div class="mapping-grid"><label class="field-label">统一选择目标班<select data-all-target></select></label>
             <button type="button" class="secondary" data-apply-all>应用到匹配学生</button></div>
             <div class="table-scroll-container" style="max-height:min(47vh,420px)">
@@ -444,7 +445,9 @@
             if (!student || student.rosterMembership?.archivedAt!=null) continue;
             const from=byScope.get(JSON.stringify([student.campus,student.grade,student.teachingClass]));
             if (!from) continue;
-            const targets=classes.filter(item=>item.id!==from.id && item.campus===from.campus && item.grade===from.grade);
+            const targets=['gaokao','study-abroad'].includes(from.teachingCategory) ? transferClasses.filter(item=>
+                item.id!==from.id && item.campus===from.campus && item.grade===from.grade &&
+                item.teachingCategory===from.teachingCategory) : [];
             const tr=table.insertRow();
             tr.insertCell().textContent=student.name;
             tr.insertCell().textContent=[from.campus,from.grade,from.teachingClass].join(' · ');
@@ -459,7 +462,7 @@
             tr.insertCell().append(select);
             rowControls.push({studentId:id,fromClassId:from.id,select,hasTargets:!!targets.length});
         }
-        if (!possible.size) return Utils.msg('所选学生当前没有同校区、同年级的其他负责班级。','error');
+        if (!possible.size) return Utils.msg('未找到同校区、同年级、同教学类别的目标班级。请核对教学类别及云同步状态。','error');
         all.add(new Option('请选择目标班',''));
         for (const item of possible.values()) all.add(new Option([item.campus,item.grade,item.teachingClass].join(' · '),item.id));
         let batch=null,busy=false;
