@@ -198,7 +198,7 @@
             }
             window.__gakutenAuth.applyAuthToUI();
             ui.refresh();
-            window.gk2SynchronizeTeacherGrades?.();
+            window.gk2SynchronizeTeacherGrades?.({queue:true});
         },
         selectScope(identity, info) {
             const teacher = currentTeacher(identity);

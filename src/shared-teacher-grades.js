@@ -256,7 +256,10 @@
         const held=state?.sharedTeacherHeldChanges?.length || 0;
         return {...meter,state:meter.state==='error'?'error':held||pending?'pending':meter.state,pending,held,busy:!!inFlight || !!conflict};
     };
-    window.gk2SynchronizeTeacherGrades = synchronize;
+    window.gk2SynchronizeTeacherGrades = ({queue=false}={}) => {
+        if (queue && inFlight) refreshAfterSync=true;
+        else return synchronize();
+    };
     const deleteExam = UI.prototype.deleteExam;
     UI.prototype.deleteExam = async function (id) {
         if (!identity()?.sharedDirectory) return deleteExam.call(this,id);

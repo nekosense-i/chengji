@@ -40,6 +40,7 @@
     UI.prototype.applyTeacherRosterFilter = function (changed,scope) {
         const focus=this.getTeacherRosterFocus();
         if (!focus) return false;
+        this.pendingRosterStudent=null;
         if (changed==='class') {
             this.sharedRosterFilter=scope;
             focus.tClasses=scope ? [JSON.parse(scope)[2]] : [];
@@ -641,8 +642,20 @@
             try {
                 if (batch) {
                     const saved=await request('roster-import?scope=gakuten-roster',{...batch,mode:'commit'});
-                    await directory.acceptRosterUpdate(identity,saved);
                     if (dialog.open) dialog.close();
+                    if (!workbook && saved.summary.addedStudents && auth()?.teacherId===identity.teacherId && ui.cur==='students') {
+                        const [{grade,teachingClass}]=saved.summary.classes;
+                        const {campus}=batch;
+                        const scope=JSON.stringify([campus,grade,teachingClass]);
+                        const room=Object.values(saved.classes).find(({info})=>
+                            info.campus===campus && info.grade===grade && info.teachingClass===teachingClass);
+                        const student=Object.values(room?.students || {}).find(student=>
+                            student.name===rows[0].name && (student.adminClass || '')===rows[0].adminClass);
+                        ui.sharedRosterFilter=scope;
+                        ui.teacherRosterFocus={...emptyFocus(),tClasses:[teachingClass]};
+                        if (student) ui.pendingRosterStudent={teacherId:identity.teacherId,id:student.gakutenId};
+                    }
+                    await directory.acceptRosterUpdate(identity,saved);
                     Utils.msg('已保存 '+saved.summary.addedClasses+' 个新班和 '+saved.summary.addedStudents+' 名新学生。','success');
                 } else {
                     const data={userId:identity.teacherId,campus:room?.campus ?? campus.value,
@@ -699,7 +712,20 @@
     const view = UI.prototype.renderStudents;
     UI.prototype.renderStudents = function (...args) {
         const result = view.apply(this,args);
-        if (this.cur === 'students') showRecovery();
+        if (this.cur === 'students') {
+            showRecovery();
+            const pending=this.pendingRosterStudent;
+            if (pending && auth()?.teacherId===pending.teacherId) {
+                const row=document.querySelector('#tree-container-students .stu-checkbox[value="'+CSS.escape(pending.id)+'"]')?.closest('tr');
+                if (row) {
+                    this.pendingRosterStudent=null;
+                    for (let group=row.closest('details.tree-level');group;group=group.parentElement.closest('details.tree-level')) {
+                        group.open=true;
+                    }
+                    row.scrollIntoView({block:'center',inline:'nearest'});
+                }
+            }
+        }
         return result;
     };
     const refreshVisibleRoster = () => {
