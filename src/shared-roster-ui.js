@@ -510,23 +510,44 @@
         const cancel=document.getElementById('student-import-cancel');
         const heading=dialog.querySelector('.dialog-title');
         const note=dialog.querySelector('.dialog-note');
+        const header=heading.parentElement;
         const oldHeading=[...heading.childNodes];
         const oldNote=note.textContent,oldConfirm=confirm.textContent,oldLabel=dialog.getAttribute('aria-label');
+        const oldDisabled=confirm.disabled;
         heading.textContent=workbook ? '导入学生名单' : '添加班级或学生';
         dialog.setAttribute('aria-label',heading.textContent);
         dialog.classList.add('gk2-teacher-roster-add');
+        dialog.classList.toggle('gk2-roster-manual',!workbook);
+        const close=document.createElement('button');
+        close.type='button';
+        close.className='gk2-roster-manual-close';
+        close.setAttribute('aria-label','关闭');
+        close.textContent='×';
+        close.onclick=()=>dialog.close();
+        if (!workbook) header.append(close);
         const modes=document.createElement('div');
         modes.className='gk2-roster-add-modes';
         modes.setAttribute('role','group');
         modes.setAttribute('aria-label','添加方式');
         const grid=document.createElement('div');
         grid.className='mapping-grid';
-        const field=(title,control)=>{
+        const field=(title,control,container=grid)=>{
             const label=document.createElement('label');
             label.className='field-label';
-            label.append(title,control);
-            grid.append(label);
-            return control;
+            if (!workbook && control.required) {
+                const caption=document.createElement('span');
+                const mark=document.createElement('span');
+                mark.className='gk2-roster-required';
+                mark.setAttribute('aria-hidden','true');
+                mark.textContent='*';
+                caption.append(mark,title);
+                label.append(caption);
+            } else {
+                label.append(title);
+            }
+            label.append(control);
+            container.append(label);
+            return label;
         };
         const options=items=>{
             const select=document.createElement('select');
@@ -538,20 +559,26 @@
             info.id,[info.campus,info.grade,info.teachingClass].join(' · ')
         ])]);
         target.required=true;
+        const filteredClass=classes.find(info=>JSON.stringify([info.campus,info.grade,info.teachingClass])===ui.sharedRosterFilter);
+        if (filteredClass) target.value=filteredClass.id;
         const campus=options(campuses.map(name=>[name,name]));
         if (campuses.includes(identity.campus)) campus.value=identity.campus;
         const category=options([['gaokao','高考日语'],['study-abroad','留学']]);
+        campus.required=category.required=!workbook;
         const keys=[['name','姓名'],['campus','表内校区'],['grade','年级'],['teachingClass','教学班'],['adminClass','行政班']];
         const controls={};
         const preview=document.createElement('div');
         preview.className='gk2-roster-add-preview';
         preview.setAttribute('aria-live','polite');
-        let existing=false,batch=null,busy=false;
+        const checkLabel=workbook ? '核对名单' : '核对信息';
+        let existing=false,batch=null,busy=false,blocked=false;
         const reset=()=>{
             batch=null;
+            blocked=false;
+            preview.removeAttribute('data-tone');
             preview.replaceChildren();
             confirm.disabled=false;
-            confirm.textContent='核对名单';
+            confirm.textContent=checkLabel;
         };
         if (workbook) {
             note.textContent='每次导入一个校区，可包含多个年级和教学班。姓名留空的行只建立班级。';
@@ -564,9 +591,13 @@
             }
             body.replaceChildren(grid,preview);
         } else {
-            for (const key of ['name','grade','teachingClass','adminClass']) {
+            for (const [key,placeholder] of [
+                ['name','请输入学生姓名'],['grade','例如：2024级'],
+                ['teachingClass','例如：24B'],['adminClass','例如：4班、10班']
+            ]) {
                 const input=document.createElement('input');
                 input.maxLength=80;
+                input.placeholder=placeholder;
                 controls[key]=input;
             }
             controls.grade.value=identity.grade;
@@ -587,30 +618,40 @@
                 grid.replaceChildren();
                 controls.name.required=existing;
                 if (existing) {
-                    note.textContent='选择已授权的教学班，填写新学生信息。';
-                    field('目标教学班',target).parentElement.classList.add('gk2-roster-add-wide');
+                    note.textContent='选择教学班，填写新学生信息。';
+                    field('目标教学班',target).classList.add('gk2-roster-add-wide');
                     field('姓名',controls.name);
+                    field('原行政班（选填）',controls.adminClass);
                 } else {
-                    note.textContent=classes.length ? '填写年级和教学班。也可以同时添加一名学生。' :
-                        '当前没有可添加学生的现有班级。你可以在已授权校区新建班级。';
+                    note.textContent='填写班级信息，可同时添加一名学生。';
                     field('校区',campus);
                     field('年级',controls.grade);
                     field('教学班',controls.teachingClass);
                     field('教学类别',category);
-                    field('姓名（选填）',controls.name);
+                    const student=document.createElement('fieldset');
+                    student.className='gk2-roster-optional-student gk2-roster-add-wide';
+                    student.setAttribute('aria-labelledby','gk2-roster-optional-title');
+                    const title=document.createElement('div');
+                    title.id='gk2-roster-optional-title';
+                    title.className='gk2-roster-add-wide';
+                    title.textContent='同时添加一名学生（选填）';
+                    student.append(title);
+                    field('姓名',controls.name,student);
+                    field('原行政班',controls.adminClass,student);
+                    grid.append(student);
                 }
-                field('原行政班（选填）',controls.adminClass);
                 reset();
             };
-            existingButton.onclick=()=>showMode(true);
-            newButton.onclick=()=>showMode(false);
+            existingButton.onclick=()=>{if(!existing)showMode(true);};
+            newButton.onclick=()=>{if(existing)showMode(false);};
             showMode(classes.length>0);
             existingButton.disabled=!classes.length;
             body.replaceChildren(modes,grid,preview);
         }
-        confirm.textContent='核对名单';
+        confirm.textContent=checkLabel;
         cancel.onclick=()=>dialog.close();
         grid.addEventListener('input',reset);
+        if (!workbook) grid.addEventListener('change',reset);
         const table=(summary)=>{
             const title=document.createElement('p');
             title.textContent='新建 '+summary.addedClasses+' 个班，新增 '+summary.addedStudents+' 名学生，跳过 '+summary.skipped.length+' 行班内重复记录。';
@@ -628,6 +669,17 @@
                 preview.append(warning);
             }
         };
+        const confirmationCard=(message,warning=false)=>{
+            const icon=document.createElement('span');
+            icon.setAttribute('aria-hidden','true');
+            icon.textContent=warning ? '⚠' : '✓';
+            const content=document.createElement('p');
+            content.textContent=message;
+            preview.dataset.tone=warning ? 'warning' : 'success';
+            preview.replaceChildren(icon,content);
+            blocked=warning;
+            confirm.textContent='确认保存';
+        };
         confirm.onclick=async()=>{
             if (busy || auth()?.teacherId!==identity.teacherId) return;
             let rows,room;
@@ -641,13 +693,14 @@
                     if (!input.reportValidity()) return;
                 }
                 room=existing ? classes.find(info=>info.id===target.value) : null;
+                if (/^[0-9０-９]+$/.test(controls.adminClass.value)) controls.adminClass.value+='班';
                 rows=[{name:controls.name.value,adminClass:controls.adminClass.value,
                     grade:room?.grade ?? controls.grade.value,teachingClass:room?.teachingClass ?? controls.teachingClass.value}];
             }
             busy=true;
             const locked=[...fields,...modes.querySelectorAll('button:enabled')];
             for (const control of locked) control.disabled=true;
-            confirm.disabled=cancel.disabled=true;
+            confirm.disabled=cancel.disabled=close.disabled=true;
             try {
                 if (batch) {
                     const saved=await request('roster-import?scope=gakuten-roster',{...batch,mode:'commit'});
@@ -665,30 +718,58 @@
                         if (student) ui.pendingRosterStudent={teacherId:identity.teacherId,id:student.gakutenId};
                     }
                     await directory.acceptRosterUpdate(identity,saved);
-                    Utils.msg('已保存 '+saved.summary.addedClasses+' 个新班和 '+saved.summary.addedStudents+' 名新学生。','success');
+                    const {addedClasses,addedStudents}=saved.summary;
+                    const counts=[addedClasses && addedClasses+' 个新班',addedStudents && addedStudents+' 名新学生'].filter(Boolean);
+                    Utils.msg('已保存 '+(workbook ? addedClasses+' 个新班和 '+addedStudents+' 名新学生' : counts.join('和 '))+'。','success');
                 } else {
                     const data={userId:identity.teacherId,campus:room?.campus ?? campus.value,
                         teachingCategory:room ? (room.teachingCategory==='study-abroad' ? 'study-abroad' : 'gaokao') : category.value,rows};
                     const summary=await request('roster-import?scope=gakuten-roster',{...data,mode:'preview'});
                     if (!dialog.open || auth()?.teacherId!==identity.teacherId) return;
-                    if (!workbook && summary.addedClasses!==Number(!existing)) {
-                        preview.textContent=existing ? '目标班级已变更。请关闭窗口并重新选择。' :
-                            '此校区和年级已有同名教学班。请修改班名，或选择「为现有班级添加新学生」。';
-                        return;
+                    if (workbook) {
+                        table(summary);
+                    } else {
+                        const [{grade,teachingClass}]=summary.classes;
+                        const fullClass=[data.campus,grade,teachingClass].join(' · ');
+                        const {name,adminClass}=rows[0];
+                        const student='「'+name+'」'+(adminClass ? '（原行政班：'+adminClass+'）' : '');
+                        if (summary.addedClasses!==Number(!existing)) {
+                            confirmationCard(existing ? '目标班级「'+fullClass+'」已变更。请关闭窗口并重新选择。' :
+                                '「'+fullClass+'」已存在。请修改班名，或切换到「为现有班级添加新学生」。',true);
+                        } else if (summary.needsReview.length) {
+                            confirmationCard('「'+name+'」可能已有学生档案。请核对其所在班级和原行政班后再试。',true);
+                        } else if (summary.skipped.length) {
+                            confirmationCard('「'+teachingClass+'」已存在名为「'+name+'」的学生，已跳过重复记录。请核对姓名和原行政班。',true);
+                        } else if (!summary.addedClasses && !summary.addedStudents) {
+                            confirmationCard('没有可保存的变更，请核对填写的信息。',true);
+                        } else {
+                            const newClass='「'+fullClass+'（'+category.selectedOptions[0].textContent+'）」';
+                            const action=existing ? '将向「'+fullClass+'」新增学生'+student :
+                                '将新建班级'+newClass+(summary.addedStudents ? '，并同步添加学生'+student : '');
+                            confirmationCard('校验通过：'+action);
+                        }
                     }
-                    table(summary);
-                    if (!summary.needsReview.length && (summary.addedClasses || summary.addedStudents)) {
+                    if (!blocked && !summary.needsReview.length && (summary.addedClasses || summary.addedStudents)) {
                         batch={...data,operationId:crypto.randomUUID(),previewToken:summary.previewToken};
                         confirm.textContent='确认保存';
                     }
                 }
             } catch (error) {
-                if (error.status===409) reset();
+                if (error.status===409) {
+                    const wasSaving=!!batch;
+                    reset();
+                    if (!workbook && !wasSaving) {
+                        const {grade,teachingClass}=rows[0];
+                        confirmationCard('无法使用「'+[room?.campus ?? campus.value,grade,teachingClass].join(' · ')+'」。'+error.message,true);
+                        return;
+                    }
+                }
                 Utils.msg(error.message,'error');
             } finally {
                 busy=false;
                 for (const control of locked) control.disabled=false;
-                confirm.disabled=cancel.disabled=false;
+                confirm.disabled=blocked;
+                cancel.disabled=close.disabled=false;
             }
         };
         const preventClose=event=>{if(busy)event.preventDefault();};
@@ -697,7 +778,9 @@
             dialog.removeEventListener('cancel',preventClose);
             confirm.onclick=cancel.onclick=null;
             confirm.textContent=oldConfirm;
-            dialog.classList.remove('gk2-teacher-roster-add');
+            confirm.disabled=oldDisabled;
+            dialog.classList.remove('gk2-teacher-roster-add','gk2-roster-manual');
+            close.remove();
             dialog.setAttribute('aria-label',oldLabel);
             heading.replaceChildren(...oldHeading);
             note.textContent=oldNote;

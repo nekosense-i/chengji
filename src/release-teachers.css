@@ -254,3 +254,157 @@ button.gk2-assigned-class-option[aria-pressed="true"] {
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+#student-import-preview-modal.gk2-roster-manual {
+    position: fixed;
+    inset: 10dvh 0 auto;
+    width: min(560px, calc(100vw - 32px));
+    max-height: calc(90dvh - 16px);
+    margin: 0 auto;
+    padding: 0;
+    overflow: hidden;
+}
+#student-import-preview-modal.gk2-roster-manual[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.gk2-roster-manual > .dialog-header {
+    position: relative;
+    margin: 0 !important;
+    padding: 20px 56px 16px 20px;
+}
+.gk2-roster-manual .dialog-note {
+    line-height: 1.5;
+}
+.gk2-roster-manual .gk2-roster-manual-close {
+    position: absolute;
+    inset: 12px 12px auto auto;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: #475569;
+    font-size: 24px;
+    font-weight: 400;
+    line-height: 1;
+}
+.gk2-roster-manual .gk2-roster-manual-close:hover:enabled {
+    background: #f1f5f9;
+}
+.gk2-roster-manual > .dialog-input-list {
+    min-height: 0;
+    margin: 0 !important;
+    padding: 16px 20px 20px;
+    overflow: auto;
+    border-radius: 0;
+}
+.gk2-roster-manual > .dialog-footer {
+    margin: 0 !important;
+    padding: 12px 20px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.gk2-roster-manual > .dialog-footer button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+.gk2-roster-manual :is(.gk2-roster-add-modes, .mapping-grid, .gk2-roster-optional-student) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.gk2-roster-manual .gk2-roster-add-modes {
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: #f1f5f9;
+}
+.gk2-roster-manual .gk2-roster-add-modes button {
+    justify-content: center;
+    min-height: 40px;
+    padding: 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: #475569;
+    text-align: center;
+    box-shadow: none;
+}
+.gk2-roster-manual .gk2-roster-add-modes button[aria-pressed="true"] {
+    background: #fff;
+    color: var(--primary-dark, #5141b6);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+}
+.gk2-roster-manual .gk2-roster-add-modes button:focus-visible,
+.gk2-roster-manual .gk2-roster-manual-close:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+.gk2-roster-manual .gk2-roster-required {
+    margin-inline-end: 4px;
+    color: #ef4444;
+}
+.gk2-roster-manual .field-label input,
+.gk2-roster-manual .field-label select {
+    width: 100%;
+    min-width: 0;
+    color: #1e293b;
+}
+.gk2-roster-manual .field-label input::placeholder,
+.gk2-roster-manual .field-label select:required:invalid {
+    color: #94a3b8;
+}
+.gk2-roster-manual .field-label option {
+    color: #1e293b;
+}
+.gk2-roster-manual .gk2-roster-optional-student {
+    min-width: 0;
+    margin: 4px 0 0;
+    padding: 12px 14px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.gk2-roster-manual .gk2-roster-optional-student > div {
+    color: #475569;
+    font-size: 13px;
+    font-weight: 650;
+}
+.gk2-roster-manual .gk2-roster-add-preview[data-tone] {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border: 1px solid #bbdfc7;
+    border-radius: 10px;
+    background: #f0f9f3;
+    color: #205736;
+    line-height: 1.55;
+}
+.gk2-roster-manual .gk2-roster-add-preview[data-tone="warning"] {
+    border-color: #ead6a0;
+    background: #fffaec;
+    color: #734c12;
+}
+.gk2-roster-manual .gk2-roster-add-preview p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+    .gk2-roster-manual > :is(.dialog-header, .dialog-input-list, .dialog-footer) {
+        padding-inline-start: 14px;
+    }
+    .gk2-roster-manual > :is(.dialog-input-list, .dialog-footer) {
+        padding-inline-end: 14px;
+    }
+}
+@media (max-width: 360px) {
+    .gk2-roster-manual .dialog-note { min-height: 3em; }
+}
