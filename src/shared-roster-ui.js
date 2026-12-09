@@ -419,24 +419,45 @@
         const students=new Map(this.store.state.data.students.map(student=>[student.id,student]));
         const classes=directory.classInfo(identity);
         const transferClasses=this.teacherExamClasses ?? classes;
+        const single=ids.length===1;
         const dialog=document.createElement('dialog');
-        dialog.className='dialog-shell dialog--lg gk2-roster-bulk-dialog';
-        dialog.setAttribute('aria-label','批量调班');
+        dialog.className='dialog-shell gk2-roster-bulk-dialog gk2-transfer-dialog'+(single ? ' is-single' : '');
+        dialog.setAttribute('aria-labelledby','gk2-transfer-title');
         dialog.innerHTML=`
-            <header class="gk2-roster-dialog-header"><div><h3>批量调班</h3>
-            <p>可将本人负责班级的学生调入同校区、同年级、同教学类别的班级。当前名单立即更新，调班当天的旧考试仍归原班。</p></div></header>
-            <div class="mapping-grid"><label class="field-label">统一选择目标班<select data-all-target></select></label>
-            <button type="button" class="secondary" data-apply-all>应用到匹配学生</button></div>
-            <div class="table-scroll-container" style="max-height:min(47vh,420px)">
-            <table class="table-shell"><thead><tr><th>学生</th><th>当前班级</th><th>目标班级</th></tr></thead><tbody></tbody></table></div>
-            <p role="status" data-transfer-status></p>
-            <footer class="dialog-footer"><button type="button" class="secondary" data-cancel>取消</button>
-            <button type="button" class="primary" data-save>确认调班</button></footer>`;
-        const table=dialog.querySelector('tbody');
+            <header class="gk2-roster-dialog-header">
+                <div><h3 id="gk2-transfer-title">${single ? '学生调班' : '批量调班'}</h3>
+                <p>可将本人负责班级的学生调入同校区、同年级、同教学类别的班级。</p></div>
+                <button type="button" class="gk2-roster-dialog-close" data-close aria-label="关闭">×</button>
+            </header>
+            <div class="gk2-transfer-body">
+                ${single ? `
+                    <div class="gk2-transfer-student"><strong data-name></strong><p data-current-class></p></div>
+                    <label class="field-label" data-single-target>目标班级</label>` : `
+                    <div class="gk2-transfer-toolbar">
+                        <select data-all-target aria-label="统一选择目标班" autofocus></select>
+                        <button type="button" class="secondary" data-apply-all disabled>应用到匹配学生</button>
+                    </div>
+                    <p class="gk2-transfer-feedback" role="status" data-apply-feedback></p>
+                    <div class="gk2-transfer-table" data-gk2-static-table>
+                        <table><thead><tr><th scope="col">学生</th><th scope="col">当前班级</th><th scope="col">目标班级</th></tr></thead><tbody></tbody></table>
+                    </div>`}
+                <p class="gk2-transfer-rule"><span aria-hidden="true">ⓘ</span> 当前名单立即更新，调班当天的旧考试仍归原班。</p>
+                <p class="gk2-transfer-feedback" role="status" data-transfer-status></p>
+            </div>
+            <footer class="dialog-footer">
+                ${single ? '' : `<p class="gk2-transfer-count">已选 ${ids.length} 人 · 待调班 <strong data-pending>0</strong> 人</p>`}
+                <div class="gk2-transfer-actions"><button type="button" class="secondary" data-cancel>取消</button>
+                <button type="button" class="primary" data-save disabled>确认调班</button></div>
+            </footer>`;
+        const body=dialog.querySelector('.gk2-transfer-body');
+        const table=body.querySelector('tbody');
         const all=dialog.querySelector('[data-all-target]');
         const apply=dialog.querySelector('[data-apply-all]');
+        const feedback=dialog.querySelector('[data-apply-feedback]');
+        const pending=dialog.querySelector('[data-pending]');
         const save=dialog.querySelector('[data-save]');
         const cancel=dialog.querySelector('[data-cancel]');
+        const close=dialog.querySelector('[data-close]');
         const status=dialog.querySelector('[data-transfer-status]');
         const rowControls=[], possible=new Map();
         const byScope=new Map(classes.map(item=>[JSON.stringify([item.campus,item.grade,item.teachingClass]),item]));
@@ -448,23 +469,41 @@
             const targets=['gaokao','study-abroad'].includes(from.teachingCategory) ? transferClasses.filter(item=>
                 item.id!==from.id && item.campus===from.campus && item.grade===from.grade &&
                 item.teachingCategory===from.teachingCategory) : [];
-            const tr=table.insertRow();
-            tr.insertCell().textContent=student.name;
-            tr.insertCell().textContent=[from.campus,from.grade,from.teachingClass].join(' · ');
+            const current=[from.campus,from.grade,from.teachingClass].join(' · ');
             const select=document.createElement('select');
-            select.setAttribute('aria-label',student.name+'的目标班级');
-            select.add(new Option(targets.length ? '保持原班' : '没有可调入的班级',''));
+            select.add(new Option(targets.length ? '保持原班' : '无可调入班级',''));
             for (const target of targets) {
                 select.add(new Option(target.teachingClass,target.id));
                 possible.set(target.id,target);
             }
             select.disabled=!targets.length;
-            tr.insertCell().append(select);
+            if (single) {
+                body.querySelector('[data-name]').textContent=student.name;
+                body.querySelector('[data-current-class]').textContent='当前班级：'+current;
+                body.querySelector('[data-single-target]').append(select);
+                select.autofocus=true;
+            } else {
+                const tr=table.insertRow();
+                tr.insertCell().textContent=student.name;
+                const currentCell=tr.insertCell();
+                const context=document.createElement('span');
+                context.textContent=from.campus;
+                const className=document.createElement('span');
+                className.textContent=[from.grade,from.teachingClass].join(' · ');
+                currentCell.className='gk2-transfer-current-class';
+                currentCell.append(context,className);
+                select.setAttribute('aria-label',student.name+'的目标班级');
+                tr.insertCell().append(select);
+            }
             rowControls.push({studentId:id,fromClassId:from.id,select,hasTargets:!!targets.length});
         }
-        if (!possible.size) return Utils.msg('未找到同校区、同年级、同教学类别的目标班级。请核对教学类别及云同步状态。','error');
-        all.add(new Option('请选择目标班',''));
-        for (const item of possible.values()) all.add(new Option([item.campus,item.grade,item.teachingClass].join(' · '),item.id));
+        if (!rowControls.length) return Utils.msg('所选学生已不在当前名单，请刷新后重试。','error');
+        if (!possible.size) status.textContent='未找到符合条件的目标班级，请核对教学类别及云同步状态。';
+        if (all) {
+            all.add(new Option('请选择目标班',''));
+            for (const item of possible.values()) all.add(new Option([item.teachingClass,item.campus,item.grade].join(' · '),item.id));
+            all.disabled=!possible.size;
+        }
         let batch=null,busy=false;
         const currentMoves=()=>rowControls.filter(row=>row.select.value).map(({studentId,fromClassId,select})=>(
             {studentId,fromClassId,toClassId:select.value}
@@ -472,20 +511,37 @@
         const showCount=()=>{
             const count=currentMoves().length;
             save.disabled=!count || busy;
-            save.textContent=count ? '确认调班（'+count+' 人）' : '确认调班';
+            save.textContent=batch && !busy ? '重试确认（'+count+'人）' :
+                !single && count ? '确认调班（'+count+'人）' : '确认调班';
+            if (pending) {
+                pending.textContent=count;
+                pending.classList.toggle('has-pending',count>0);
+            }
         };
         const lock=locked=>{
-            all.disabled=apply.disabled=locked;
+            if (all) {
+                all.disabled=locked || !possible.size;
+                apply.disabled=locked || !all.value;
+            }
             rowControls.forEach(row=>{row.select.disabled=locked || !row.hasTargets;});
         };
-        table.addEventListener('change',showCount);
-        apply.onclick=()=>{
-            if (!all.value) return;
-            for (const row of rowControls) {
-                if ([...row.select.options].some(option=>option.value===all.value)) row.select.value=all.value;
-            }
+        body.addEventListener('change',()=>{
+            if (feedback) feedback.textContent='';
             showCount();
-        };
+        });
+        if (all) {
+            all.onchange=()=>{apply.disabled=!all.value;};
+            apply.onclick=()=>{
+                if (!all.value) return;
+                const matching=rowControls.filter(row=>[...row.select.options].some(option=>option.value===all.value));
+                matching.forEach(row=>{row.select.value=all.value;});
+                const skipped=rowControls.length-matching.length;
+                const keptChange=rowControls.some(row=>row.select.value && row.select.value!==all.value);
+                feedback.textContent=skipped ? '已应用到 '+matching.length+' 名匹配学生，'+skipped+
+                    ' 名不匹配，'+(keptChange ? '保留原有选择。' : '保持原班。') : '已应用到 '+matching.length+' 名学生。';
+                showCount();
+            };
+        }
         save.onclick=async()=>{
             if (busy || auth()?.teacherId!==identity.teacherId) return;
             const moves=currentMoves();
@@ -493,7 +549,7 @@
             batch ||= {operationId:crypto.randomUUID(),moves};
             busy=true;
             lock(true);
-            save.disabled=cancel.disabled=true;
+            save.disabled=cancel.disabled=close.disabled=true;
             status.textContent='正在保存调班…';
             try {
                 const result=await this.submitTeacherRosterTransfer(batch.operationId,batch.moves,dialog);
@@ -506,12 +562,11 @@
                 }
             } finally {
                 busy=false;
-                cancel.disabled=false;
+                cancel.disabled=close.disabled=false;
                 showCount();
-                if (batch) save.textContent='重试确认（'+batch.moves.length+' 人）';
             }
         };
-        cancel.onclick=()=>dialog.close();
+        cancel.onclick=close.onclick=()=>dialog.close();
         dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
         dialog.addEventListener('close',()=>dialog.remove(),{once:true});
         showCount();

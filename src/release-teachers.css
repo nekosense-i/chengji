@@ -408,3 +408,141 @@ button.gk2-assigned-class-option[aria-pressed="true"] {
 @media (max-width: 360px) {
     .gk2-roster-manual .dialog-note { min-height: 3em; }
 }
+
+dialog.gk2-roster-bulk-dialog.gk2-transfer-dialog {
+    position: fixed;
+    inset: 10dvh 0 auto;
+    width: min(640px, calc(100vw - 32px));
+    max-height: calc(90dvh - 16px);
+    margin: 0 auto;
+    padding: 0;
+    overflow: hidden;
+}
+dialog.gk2-roster-bulk-dialog.gk2-transfer-dialog.is-single {
+    width: min(500px, calc(100vw - 32px));
+}
+.gk2-transfer-dialog[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.gk2-transfer-dialog > .gk2-roster-dialog-header {
+    gap: 12px;
+    margin: 0;
+    padding: 18px 20px 15px;
+}
+.gk2-transfer-dialog .gk2-roster-dialog-header p {
+    color: #64748b;
+}
+.gk2-transfer-dialog .gk2-roster-dialog-close {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #475569;
+}
+.gk2-transfer-dialog .gk2-roster-dialog-close:hover:enabled {
+    background: #f1f5f9;
+}
+.gk2-transfer-body {
+    min-height: 0;
+    padding: 16px 20px;
+    overflow: auto;
+}
+.gk2-transfer-dialog :is(.gk2-transfer-student, .gk2-transfer-toolbar) {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.gk2-transfer-student {
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    overflow-wrap: anywhere;
+}
+.gk2-transfer-student p {
+    margin: 4px 0 0;
+    color: #64748b;
+    font-size: 13px;
+}
+.gk2-transfer-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+}
+.gk2-transfer-toolbar select { flex: 1; }
+.gk2-transfer-toolbar button { flex-shrink: 0; }
+.gk2-transfer-dialog select {
+    width: 100%;
+    min-width: 0;
+    border-color: #d8e1ed;
+    color: #1e293b;
+}
+.gk2-transfer-dialog select:has(option[value=""]:checked) { color: #94a3b8; }
+.gk2-transfer-dialog select option { color: #1e293b; }
+.gk2-transfer-dialog :is([data-single-target], .gk2-transfer-table) select:has(option:checked:not([value=""])) {
+    border-color: var(--primary, #6554cd);
+}
+.gk2-transfer-table {
+    max-height: 280px;
+    overflow: auto;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+}
+.gk2-transfer-table table {
+    width: 100%;
+    table-layout: fixed;
+    box-shadow: none;
+}
+.gk2-transfer-table :is(th, td) {
+    padding: 8px 10px;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.gk2-transfer-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #f8fafc;
+}
+.gk2-transfer-table th:first-child { width: 22%; }
+.gk2-transfer-table th:last-child { width: 33%; }
+.gk2-transfer-current-class span + span::before { content: " · "; }
+.gk2-transfer-table tr:has(select option:checked:not([value=""])) > td {
+    background: rgba(99, 102, 241, .05);
+}
+.gk2-transfer-dialog :is(.gk2-transfer-rule, .gk2-transfer-feedback, .gk2-transfer-count) {
+    color: #64748b;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.gk2-transfer-rule { margin: 12px 0 0; }
+.gk2-transfer-rule span { margin-inline-end: 4px; }
+.gk2-transfer-feedback { margin: 0 0 10px; }
+.gk2-transfer-feedback[data-transfer-status] { margin: 8px 0 0; }
+.gk2-transfer-feedback:empty { display: none; }
+.gk2-transfer-dialog > .dialog-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px 14px;
+    margin: 0;
+    padding: 12px 20px;
+    border-top: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+.gk2-transfer-count { margin: 0 auto 0 0; }
+.gk2-transfer-count .has-pending { color: var(--primary-dark, #5141b6); }
+.gk2-transfer-actions { display: flex; gap: 8px; margin-inline-start: auto; }
+.gk2-transfer-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+@media (max-width: 460px) {
+    .gk2-transfer-dialog > :is(.gk2-roster-dialog-header, .gk2-transfer-body, .dialog-footer) { padding-inline: 12px; }
+    .gk2-transfer-toolbar { padding-inline: 8px; gap: 6px; }
+    .gk2-transfer-toolbar button { padding-inline: 8px; }
+    .gk2-transfer-table :is(th, td) { padding-inline: 6px; }
+    .gk2-transfer-table select { padding-inline-start: 6px; font-size: 12px; }
+    .gk2-transfer-table th:last-child { width: 37%; }
+    .gk2-transfer-current-class span { display: block; white-space: normal; }
+    .gk2-transfer-current-class span + span::before { content: none; }
+}
