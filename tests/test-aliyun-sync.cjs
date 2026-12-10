@@ -25,7 +25,7 @@ const web = http.createServer((req, res) => {
     res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.png') ? 'image/png' : 'text/html');
     res.end(fs.readFileSync(file));
 });
-let hold = false, dropAck = false, gates = [], traffic = [], errors = [], networkDown = [false, false];
+let hold = false, dropAck = false, failPost = false, gates = [], traffic = [], errors = [], networkDown = [false, false];
 const contexts = [], pages = [];
 const listen = app => new Promise(r => app.listen(0, '127.0.0.1', r));
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -72,7 +72,7 @@ async function concurrent(left, right) {
     seed(); await listen(api); await listen(web);
     const origin = 'http://127.0.0.1:' + web.address().port;
     const apiOrigin = 'http://127.0.0.1:' + api.address().port;
-    const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+    const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE });
     try {
         for (let i = 0; i < 2; i++) {
             const context = await browser.newContext(); contexts.push(context);
@@ -82,6 +82,7 @@ async function concurrent(left, right) {
                 if (url.hostname !== 'sync.nekosensei.cn' || url.pathname !== '/gakuten-all') return route.abort();
                 if (networkDown[i]) return route.abort('failed');
                 traffic.push({ device: i, method: req.method(), mode: url.searchParams.get('mode'), at: Date.now() });
+                if (failPost && req.method() === 'POST') return route.fulfill({status: 503, json: {error: '隔离测试上传失败'}});
                 if (hold && req.method() === 'POST') await new Promise(resolve => gates.push(resolve));
                 const response = await fetch(apiOrigin + url.pathname + url.search, {
                     method: req.method(), ...(req.postData() ? { headers: { 'Content-Type': 'application/json' }, body: req.postData() } : {})
@@ -103,8 +104,72 @@ async function concurrent(left, right) {
             await until(() => clean(p));
         }
 
+        if (process.env.GAKUTEN_CROSS_TAB_ONLY) {
+            const first = pages[0], second = await contexts[0].newPage();
+            second.on('pageerror', e => errors.push(e.message));
+            await second.goto(origin + '/Gakuten-2.0.html');
+            await second.waitForFunction(() => window.app?.ui && !document.getElementById('gk2-startup'));
+            networkDown[0] = true;
+            await edit(first, 'zero', 'A', 18);
+            await edit(second, 'zero', 'B', 22);
+            await second.waitForFunction(() => app.store.getScore('zero', 'fixture-exam').details.A === 18);
+            assert.deepEqual(await second.evaluate(() => app.store.getScore('zero', 'fixture-exam').details), { A: 18, B: 22 });
+            await second.reload();
+            await second.waitForFunction(() => window.app?.ui && !document.getElementById('gk2-startup'));
+            assert.deepEqual(await second.evaluate(() => app.store.getScore('zero', 'fixture-exam').details), { A: 18, B: 22 });
+            assert.equal(await second.evaluate(() => app.store.getLocalSaveStatus()), '已保存');
+            console.log('PASS stale tab preserves both fields through reload');
+
+            networkDown[0] = false;
+            failPost = true;
+            await second.evaluate(() => window.gk2OpenSyncStatus());
+            const dialog = second.locator('#gk2-sync-dialog');
+            await second.getByRole('button', {name: '立即同步'}).click();
+            await dialog.getByText('上传失败：隔离测试上传失败', {exact: true}).waitFor();
+            assert.equal(await second.evaluate(() => app.store.getLocalSaveStatus()), '已保存');
+            failPost = false;
+            await second.getByRole('button', {name: '立即同步'}).click();
+            await until(() => clean(second));
+            assert.deepEqual(score(cloud()).details, { A: 18, B: 22 });
+            console.log('PASS actual upload failure is distinct from local save; retry uploads both fields');
+
+            hold = true;
+            await edit(first, 'zero', 'A', 19);
+            const firstUpload = push(first);
+            await until(() => gates.length === 1);
+            await edit(second, 'zero', 'B', 23);
+            await second.waitForFunction(() => app.store.getScore('zero', 'fixture-exam').details.A === 19);
+            hold = false;
+            gates.shift()();
+            await firstUpload;
+            await push(second);
+            await until(() => clean(second));
+            assert.deepEqual(score(cloud()).details, { A: 19, B: 23 });
+            console.log('PASS an upload receipt leaves an edit from the other tab queued');
+
+            await first.evaluate(() => {
+                const migration = window.gk2Migration;
+                migration.clear(localStorage, localStorage.getItem(migration.key));
+            });
+            await edit(second, 'zero', 'A', 21);
+            await dialog.getByText(/本机保存冲突：本页录入仍保留/).first().waitFor();
+            await dialog.getByText('等待本机保存', {exact: true}).waitFor();
+            assert.equal(await second.evaluate(() => app.store.getScore('zero', 'fixture-exam').details.A), 21);
+            assert.equal(await second.evaluate(() => gk2Migration.read(localStorage).state.data.scores.length), 0);
+            const backupReady = second.waitForEvent('download');
+            await dialog.getByRole('button', {name: '导出当前页备份'}).click();
+            const backup = await backupReady;
+            assert.equal(score(JSON.parse(fs.readFileSync(await backup.path()))).details.A, 21);
+            console.log('PASS a replaced local copy blocks overwriting it and leaves the unsaved grade in the page');
+            assert.deepEqual(errors, []);
+            return;
+        }
+
         await reset();
         await edit(pages[0], 'zero', 'A', 15);
+        await pages[0].waitForFunction(() => gk2Migration.read(localStorage).state.localSync.pending?.scores[
+            JSON.stringify(['zero', 'fixture-exam'])
+        ]?.details.A === 15);
         assert(await pages[0].evaluate(() => {
             const disk = gk2Migration.read(localStorage).state;
             return disk.localSync.pending.scores[JSON.stringify(['zero','fixture-exam'])].details.A === 15 && app.sync.connectionStatus().state === 'pending';

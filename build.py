@@ -213,6 +213,49 @@ def build(destination):
     core_path = re.search(r'assets/app/core\.[a-f0-9]+\.js', html)[0]
     core = (ROOT / core_path).read_text()
     core = add_jlpt_analysis_export(core)
+    local_write_start = core.index(' Store.prototype.writeLocalState=function(){')
+    local_write_end = core.index(' // hasUnsavedChanges also spans', local_write_start)
+    core = core[:local_write_start] + (ROOT / 'src/cross-tab-save.js').read_text() + core[local_write_end:]
+    environment = environment.replace(
+        'M.encode({...slot,state:slot.previous,previous:slot.state})',
+        'M.encode({...slot,generation:crypto.randomUUID(),state:slot.previous,previous:slot.state})', 1)
+    environment = environment.replace(
+        'M.encode({...slot,state,previous:clone(slot.state)})',
+        'M.encode({...slot,generation:crypto.randomUUID(),state,previous:clone(slot.state)})', 1)
+    environment = environment.replace(
+        "window.alert?.('副本已被其他页面修改，本页不能继续保存。请先返回迁移入口，再重新进入。');throw Error('副本已被其他页面修改，请先重新加载');",
+        "throw Error('本机保存冲突：本页录入仍保留，请先导出备份，再重新加载。');", 1)
+    core = core.replace(
+        "s.stagePendingDeltaFromCurrent();s.writeLocalState();d=s.consumePendingDelta();",
+        "await s.withLocalWriteLock(()=>{s.stagePendingDeltaFromCurrent();s.writeLocalState();d=s.consumePendingDelta();if(!d)return;", 1)
+    core = core.replace(
+        "this.setDot('unsaved','正在同步；修改已保存在本机');",
+        "this.setDot('unsaved','正在同步；修改已保存在本机');});if(!d)return;", 1)
+    core = core.replace(
+        "s.stagePendingDeltaFromCurrent();this.merge(merged);s.state.syncMeta.lastCloudTs",
+        "await s.withLocalWriteLock(()=>{s.stagePendingDeltaFromCurrent();this.merge(merged);s.state.syncMeta.lastCloudTs", 1)
+    core = core.replace("s._syncInFlight=null;s.writeLocalState();success=true;",
+                        "s._syncInFlight=null;s.writeLocalState();});success=true;", 1)
+    core = core.replace(
+        "s.stagePendingDeltaFromCurrent();s.writeLocalState();const remote=await this.fetchCloud();",
+        "await s.withLocalWriteLock(()=>s.writeLocalState());const remote=await this.fetchCloud();", 1)
+    core = core.replace(
+        "s.stagePendingDeltaFromCurrent();changed=this.merge(remote);",
+        "await s.withLocalWriteLock(()=>{s.stagePendingDeltaFromCurrent();changed=this.merge(remote);", 1)
+    core = core.replace(
+        "s.state.syncMeta.lastError='';s.writeLocalState();\n   const ui",
+        "s.state.syncMeta.lastError='';s.writeLocalState();});\n   const ui", 1)
+    core = core.replace(
+        "let d=null,success=false;this.isPushing=true;",
+        "let d=null,success=false,errorStage='read';this.isPushing=true;", 1)
+    core = core.replace("const remote=await this.fetchCloud();checkIdentity();",
+                        "errorStage='read';const remote=await this.fetchCloud();checkIdentity();", 1)
+    core = core.replace(
+        "s._syncInFlight=null;s.state.syncMeta.lastError=e.message||'同步失败';try{s.writeLocalState();}catch(saveError){s._syncLocalError=saveError.message;s.state.syncMeta.lastError=saveError.message;}",
+        "s._syncInFlight=null;if(!e.gk2LocalSave){s.state.syncMeta.lastError=e.message||'同步失败';this._cloudErrorStage=errorStage;}try{await s.withLocalWriteLock(()=>s.writeLocalState());}catch(saveError){s._syncLocalError=saveError.message;}", 1)
+    core = core.replace("s.state.syncMeta.lastError=e.message||'读取失败';this.setDot('error',s.state.syncMeta.lastError);",
+                        "if(!e.gk2LocalSave){s.state.syncMeta.lastError=e.message||'读取失败';this._cloudErrorStage='read';}this.setDot('error',s._syncLocalError||s.state.syncMeta.lastError);", 1)
+
     core = core.replace("this.KEY = 'gakuten_data_v1';",
                         "this.KEY = window.gk2TeacherWorkspaceId ? 'gakuten_teacher_data:'+window.gk2TeacherWorkspaceId : 'gakuten_data_v1';",1)
     core = core.replace("try { return localStorage.getItem(this.disabledKey) !== '1'; }", "try { return !window.gk2TeacherWorkspaceId && (!window.gk2TeacherAccounts?.sharedDirectoryAvailable() || window.__gakutenAuth?.getAuth()?.cloudAdmin) && !window.__gakutenAuth?.getAuth()?.teacherId && localStorage.getItem(this.disabledKey) !== '1'; }", 1)
@@ -532,6 +575,8 @@ def build(destination):
     const ack=dataUnchanged ? remote : await this.postCloud(merged,d);''',1)
     if 'if(cache.pool)cache.pool=cache.pool.filter(row=>P.student(row));' in core:
         core = core.replace('row=>P.student(row));','row=>cache.exam?.teacherParticipants ? P.studentForExam(row,cache.exam) : P.student(row));',3)
+    core = core.replace("const ack=dataUnchanged ? remote : await this.postCloud(merged,d);",
+                        "if(!dataUnchanged)errorStage='upload';const ack=dataUnchanged ? remote : await this.postCloud(merged,d);", 1)
     core = core.replace('currentExam.grade = g;', 'currentExam.grade = g;\n                        if (classScope) currentExam.classScope = classScope;')
     core = core.replace('let exam = this.store.state.data.exams.find(e => e.name === n && e.grade === g);',
         'let exam = this.store.state.data.exams.find(e => e.name === n && e.grade === g && !e.classScope && !e.assessmentRule && this._getAuth()?.mode !== \'teacher\');')

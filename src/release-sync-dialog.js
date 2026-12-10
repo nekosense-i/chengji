@@ -24,6 +24,7 @@ window.gk2OpenSyncStatus = function () {
     <div class="gk2-settings-footer gk2-sync-footer">
         <button type="button" class="secondary" data-sync-pull>重新拉取云端数据</button>
         <button type="button" class="secondary" data-sync-export hidden>导出暂留记录</button>
+        <button type="button" class="secondary" data-sync-local-backup hidden>导出当前页备份</button>
         <button type="button" class="secondary" data-sync-close>关闭</button>
         <button type="button" class="gk2-settings-primary" data-sync-now>立即同步</button>
     </div>`;
@@ -35,6 +36,7 @@ window.gk2OpenSyncStatus = function () {
     const pull = dialog.querySelector('[data-sync-pull]');
     const syncNow = dialog.querySelector('[data-sync-now]');
     const exportHeld = dialog.querySelector('[data-sync-export]');
+    const localBackup = dialog.querySelector('[data-sync-local-backup]');
     const labels = {
         'merged-values-review': '合并后的成绩需要核对',
         'older-cloud-snapshot': '收到较旧的云端快照',
@@ -59,6 +61,7 @@ window.gk2OpenSyncStatus = function () {
         const lastError = teacher ? teacher.error : store.state.syncMeta.lastError;
         const state = teacher ? teacher.state : sync.connectionStatus().state;
         const localStatus = store.getLocalSaveStatus();
+        localBackup.hidden = !store._syncLocalError || !window.gk2Policy?.admin();
         const metrics = [
             ['云同步', enabled ? '已开启' : '已关闭 · 仅本机保存', state],
             ['本机保存', localStatus, store._syncLocalError ? 'error' : 'healthy'],
@@ -70,7 +73,7 @@ window.gk2OpenSyncStatus = function () {
                     return summary;
                 },{})).map(([kind,count])=>kind + ' ' + count + ' 项').join('，'), 'pending']] : []),
             ['最近上传确认', lastPushedAt ? new Date(lastPushedAt).toLocaleString() : '暂无', 'neutral'],
-            ['同步结果', window.gk2SyncStatusText?.() || lastError || (state === 'busy' ? '正在等待云端确认' : count ? '本机修改等待上传' : '无错误'), lastError ? 'error' : 'healthy']
+            ['同步结果', window.gk2SyncStatusText?.() || lastError || (state === 'busy' ? '正在等待云端确认' : count ? '本机修改等待上传' : '无错误'), state === 'error' ? 'error' : state === 'local-error' || state === 'pending' ? 'pending' : state === 'healthy' ? 'healthy' : 'neutral']
         ];
         const signature = JSON.stringify(metrics);
         if (signature !== previousMetrics) {
@@ -116,7 +119,7 @@ window.gk2OpenSyncStatus = function () {
         message.textContent = '正在同步…';
         try {
             await action();
-            message.textContent = (teacherStatus() ? teacherStatus().error : store.state.syncMeta.lastError) || '操作完成，数据已保存到本机';
+            message.textContent = (teacherStatus() ? teacherStatus().error : store._syncLocalError || store.state.syncMeta.lastError) || '操作完成，数据已保存到本机';
         } catch (error) {
             message.textContent = error.message;
         } finally {
@@ -134,11 +137,14 @@ window.gk2OpenSyncStatus = function () {
         link.click();
         setTimeout(()=>URL.revokeObjectURL(url),1000);
     };
+    localBackup.onclick = () => store.exportBackup();
     syncNow.onclick = () => run(async () => {
         clearTimeout(store.saveTimeout);
         store.saveTimeout = null;
-        store.writeLocalState();
-        if (teacherStatus()) await window.gk2SynchronizeTeacherGrades();
+        if (teacherStatus()) {
+            store.writeLocalState();
+            await window.gk2SynchronizeTeacherGrades();
+        }
         else await sync.manualSync();
     });
     pull.onclick = () => {

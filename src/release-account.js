@@ -53,8 +53,18 @@ window.gk2DismissibleDialog = function (dialog, label) {
     window.gk2SyncStatusText = function () {
         const status=auth()?.sharedDirectory && window.gk2TeacherGradeSyncStatus?.();
         if(status) return status.held ? '有 '+status.held+' 项仅存本机'+(status.pending?'；待上传 '+status.pending+' 项':'') : status.pending ? '待上传 '+status.pending+' 项' : status.state==='healthy' ? '已上传' : status.state==='error' ? status.error || '上传异常' : '正在核对上传状态';
-        const sync=window.app?.sync,state=sync?.connectionStatus?.().state;
-        return ({healthy:'已上传',pending:'待上传',busy:'上传核对中',paused:'仅本机',error:'上传异常'})[state];
+        const { sync, store } = window.app || {};
+        const state = sync?.connectionStatus?.().state;
+        if (state === 'error') {
+            if (navigator.onLine === false) return '网络已断开';
+            const error = store.state.syncMeta.lastError;
+            if (error) {
+                const label = sync._cloudErrorStage === 'upload' ? '上传失败' : '云端同步异常';
+                return label + '：' + error;
+            }
+            return '正在核对云端状态';
+        }
+        return ({healthy:'云端已同步',pending:'待上传',busy:'正在核对云端状态',paused:'仅本机', 'local-error':'等待本机保存'})[state];
     };
     window.gk2OpenAccount = function () {
         const identity = auth();

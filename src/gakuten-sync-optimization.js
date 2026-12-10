@@ -16,7 +16,7 @@
         }
     };
 
-    Store.prototype.markAsUnsaved = function () {
+    Store.prototype.markAsUnsaved = async function () {
         clearTimeout(this.saveTimeout);
         this.saveTimeout = null;
         clearTimeout(this._scoreLocalSaveTimer);
@@ -24,10 +24,9 @@
         this.hasUnsavedChanges = true;
         try {
             // Persist the value AND durable pending queue in one localStorage write.
-            this.writeLocalState();
+            await this.withLocalWriteLock(() => this.writeLocalState());
             this.hasUnsavedChanges = false;
         } catch (e) {
-            this.state.syncMeta.lastError = this._syncLocalError = e.message;
             if (e.name === 'QuotaExceededError') this.showStorageQuotaWarning();
         }
         this.updateSaveIndicator();
@@ -38,7 +37,8 @@
     Sync.prototype.connectionStatus = function () {
         const s = this.store;
         const state = !this.isEnabled() ? 'paused'
-            : !online() || s._syncLocalError || s.state.syncMeta.lastError ? 'error'
+            : s._syncLocalError ? 'local-error'
+            : !online() || s.state.syncMeta.lastError ? 'error'
             : this._lampActive || this.isPulling || this.isPushing ? 'busy'
             : pending(s) ? 'pending' : this._lampState || 'busy';
         return { state };
@@ -47,7 +47,10 @@
     Store.prototype.updateSaveIndicator = function () {
         indicator.call(this);
         const dot = document.getElementById('sync-dot');
-        if (dot && pending(this) && !this.state.syncMeta.lastError) {
+        if (dot && this._syncLocalError) {
+            dot.className = 'sync-dot error';
+            dot.title = this._syncLocalError;
+        } else if (dot && pending(this) && !this.state.syncMeta.lastError) {
             dot.className = 'sync-dot unsaved';
             dot.title = '已保存到本机，等待云端确认';
         }
@@ -157,16 +160,18 @@
         this._uploadStartedAt = Date.now();
         this._firstDirtyAt = 0;
         await upload.call(this);
-        if (!this.store.state.syncMeta.lastError) {
+        if (!this.store.state.syncMeta.lastError && !this.store._syncLocalError) {
             this._retryAt = 0;
             this._uploadFailures = 0;
             this.store.state.syncMeta.lastCloudRevision = this._responseRevision;
-            this.store.writeLocalState();
-        } else {
+            await this.store.withLocalWriteLock(() => this.store.writeLocalState()).catch(error => {
+                if (!error.gk2LocalSave) throw error;
+            });
+        } else if (!this.store._syncLocalError) {
             this._uploadFailures = (this._uploadFailures || 0) + 1;
             this._retryAt = Date.now() + Math.min(60000, 3000 * 2 ** Math.min(5, this._uploadFailures - 1));
         }
-        if (this.store.hasPendingDelta()) this.push();
+        if (this.store.hasPendingDelta() && !this.store._syncLocalError) this.push();
         else this._firstDirtyAt = 0;
         render();
     };
@@ -174,17 +179,19 @@
     Sync.prototype.pull = async function (options = {}) {
         if (this.isPulling || this.isPushing) return false;
         const result = await pull.call(this, options);
-        if (this.isEnabled() && !this.store.state.syncMeta.lastError) {
+        if (this.isEnabled() && !this.store.state.syncMeta.lastError && !this.store._syncLocalError) {
             this.store.state.syncMeta.lastCloudRevision = this._responseRevision;
-            this.store.writeLocalState();
+            await this.store.withLocalWriteLock(() => this.store.writeLocalState()).catch(error => {
+                if (!error.gk2LocalSave) throw error;
+            });
         }
-        if (this.store.hasPendingDelta()) this.push();
+        if (this.store.hasPendingDelta() && !this.store._syncLocalError) this.push();
         return result;
     };
     Sync.prototype.manualSync = async function () {
         clearTimeout(this.store.saveTimeout);
         this.store.saveTimeout = null;
-        this.store.writeLocalState();
+        await this.store.withLocalWriteLock(() => this.store.writeLocalState());
         this._retryAt = 0;
         const started=Date.now();
         while (this.isPulling || this.isPushing) {
@@ -206,6 +213,7 @@
             else if (!pending(this.store)) { this.store.state.syncMeta.lastError = ''; this._lampState = 'healthy'; }
         } catch (e) {
             this.store.state.syncMeta.lastError = e.message;
+            this._cloudErrorStage = 'read';
             this._lampState = 'error';
         } finally { this._checkingRemote = false; render(); }
     };
@@ -237,7 +245,6 @@
         window.addEventListener('focus', () => { if (!document.hidden && online()) resume(); });
         window.addEventListener('offline', () => {
             clearTimeout(this._uploadTimer);
-            this.store.state.syncMeta.lastError = '网络已断开，修改保留在本机，联网后自动补传';
             render();
         });
         const persist = () => {
