@@ -1,0 +1,9 @@
+dialog.gk2-drill.study-forecast{width:min(950px,94vw);max-height:86dvh;background:var(--surface-1,#fff);color:inherit}
+.study-forecast .gk2-drill-body{font-size:14px;line-height:1.6;overflow:auto}
+.study-forecast .study-freeze{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.study-forecast table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse}
+.study-forecast :is(td,th){text-align:left;padding:12px 8px;border-bottom:1px solid #879ab42b;white-space:nowrap}
+.study-forecast td:last-child{white-space:normal;width:40%}
+.study-forecast small{display:block;color:#64748b}
+.study-forecast summary{cursor:pointer;color:#275da6}
+.study-forecast b{font-size:16px}

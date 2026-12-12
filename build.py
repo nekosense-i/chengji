@@ -123,7 +123,7 @@ def build(destination):
   if (location.protocol==='file:' && url.origin==='https://gakupo.nekosensei.cn' &&
       !url.username && !url.password && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname) ||
-       url.search==='?scope=gakuten-class-edit' && url.pathname==='/api/roster' && method==='POST' ||
+       ['?scope=gakuten-class-edit','?scope=study-evidence'].includes(url.search) && url.pathname==='/api/roster' && method==='POST' ||
        scopedTemplate && url.pathname==='/api/gakuten-templates') &&
       (/^\/api\/(roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) && ['GET','POST'].includes(method) ||
        url.pathname==='/api/session' && ['POST','DELETE'].includes(method))) {
@@ -137,7 +137,7 @@ def build(destination):
     return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname) ||
-       url.search==='?scope=gakuten-class-edit' && url.pathname==='/gakupo-directory/roster' && method==='POST' ||
+       ['?scope=gakuten-class-edit','?scope=study-evidence'].includes(url.search) && url.pathname==='/gakupo-directory/roster' && method==='POST' ||
        scopedTemplate && url.pathname==='/gakupo-directory/gakuten-templates') && (
       /^\/gakupo-directory\/(session|roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) &&
           (['GET','POST'].includes(method) || method==='DELETE' && url.pathname.endsWith('/session'))
@@ -666,7 +666,7 @@ def build(destination):
     core = core.replace(
         '            return { Store, Sync, UI };',
         '\n'.join((ROOT / 'src' / name).read_text() for name in (
-            'release-total-choice.js', 'release-import.js', 'release-score-keys.js', 'interaction-optimizations.js', 'shared-roster.js', 'shared-roster-ui.js', 'shared-teacher-grades.js', 'personal-exam-templates.js', 'shared-exam-templates.js'
+            'study-forecast.js', 'release-total-choice.js', 'release-import.js', 'release-score-keys.js', 'interaction-optimizations.js', 'shared-roster.js', 'shared-roster-ui.js', 'shared-teacher-grades.js', 'personal-exam-templates.js', 'shared-exam-templates.js'
         )) + '\n            return { Store, Sync, UI };',
         1,
     )
@@ -862,6 +862,15 @@ def build(destination):
     styles += '\n' + (ROOT / 'src/release-account.css').read_text()
     styles += '\n' + (ROOT / 'src/release-settings.css').read_text()
     styles += '\n' + (ROOT / 'src/release-teachers.css').read_text()
+    styles += '\n' + (ROOT / 'src/study-forecast.css').read_text()
+    anchor = "   slot.append(analysis);"
+    if features.count(anchor) != 1:
+        raise RuntimeError('Analysis tab anchor changed')
+    features = features.replace(anchor, anchor + '''
+   const estimate = document.createElement('button');
+   estimate.type='button'; estimate.className='analysis-tab'; estimate.textContent='考前估分';
+   estimate.onclick=()=>window.app.ui.openStudyForecast();
+   analysis.querySelector('[data-type="target"]').after(estimate);''', 1)
     core=core_fixes(core)
     environment=environment.replace("function id(v,p,map){if(!text(v)||! /^[A-Za-z0-9_-]+$/.test(v))", "function id(v,p,map){if(!text(v)||!(map===students?/^(?:gakupo:)?[A-Za-z0-9_-]+$/:/^[A-Za-z0-9_-]+$/).test(v))")
     environment=environment.replace('`${s.studentId}_${s.examId}`','JSON.stringify([s.studentId,s.examId])')
