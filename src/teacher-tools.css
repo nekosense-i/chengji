@@ -24,9 +24,9 @@
   padding: 0;
   margin: 0;
   border-radius: 50% !important;
-  color: #4768ac;
-  border: 1px solid #cbdcf8;
-  background: #eef4ff;
+  color: #aa526f;
+  border: 1px solid #efc7d4;
+  background: #fff0f5;
   box-shadow: 0 2px 6px #24407514;
   cursor: pointer;
   list-style: none;
@@ -34,7 +34,36 @@
 #tt-menu > summary::after { content: none; }
 #tt-menu > summary::-webkit-details-marker { display: none; }
 #tt-menu > summary svg { width: 18px; height: 18px; }
-#tt-menu > summary:hover, #tt-menu[open] > summary { background: #dfeaff; }
+#tt-menu > summary:hover, #tt-menu[open] > summary {
+  background: #fbe0ea;
+  border-color: #e7adbf;
+  color: #903d59;
+}
+#tt-menu > summary:focus-visible { outline: 2px solid #ce7998; }
+
+/* Keep create and import consistent across exam entry and student rosters. */
+.gk2-navigation .gk2-topbar :is(#gk2-entry-new-exam, #gk2-roster-add).is-create {
+  --gk2-action-ring: #52b4ae;
+  background: #e4f6f5 !important;
+  border-color: #b7dfdd !important;
+  color: #277b78 !important;
+}
+.gk2-navigation .gk2-topbar :is(#gk2-entry-new-exam, #gk2-roster-add).is-create:hover {
+  background: #d3eeed !important;
+  border-color: #9ad1ce !important;
+  color: #1f6865 !important;
+}
+.gk2-navigation #gk2-entry-quick-actions #tt-upload {
+  --gk2-action-ring: #fb923c;
+  background: #fff1e5 !important;
+  border: 1px solid #f0d4b8 !important;
+  color: #a86428 !important;
+}
+.gk2-navigation #gk2-entry-quick-actions #tt-upload:hover {
+  background: #ffe6ce !important;
+  border-color: #e9c39a !important;
+  color: #8d4e1d !important;
+}
 #tt-menu.tt-pending > summary::after {
   content: '';
   position: absolute;
