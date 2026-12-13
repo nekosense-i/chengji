@@ -49,6 +49,9 @@ def teacher_tools(core, features):
     features = once(features, "$('#gk2-entry-delete-exam').disabled=!selected;", "$('#tt-upload').disabled=!selected;")
     features = once(features, 'more.body.append(format);', """more.body.append(format);
     more.body.append(button('清空指定班级成绩…',()=>gk2TeacherTools.action('clear')),button('删除本场考试…',()=>ui.deleteExam(gk2.entryExamId)));""")
+    features = once(features, 'assistantActions.append(scope,assistantToggle);',
+                    """assistantActions.append(scope,assistantToggle);
+  gk2TeacherTools.mount(menu('教学工具'),assistantToggle);""")
     features += '\n;' + (ROOT / 'src/teacher-tools.js').read_text()
     return core, features
 

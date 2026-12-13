@@ -57,13 +57,24 @@
   const bar = document.createElement('div');
   bar.id = 'tt-bar';
   bar.innerHTML =
-    '<b>教学工具</b><i></i>' +
+    '<b>教学工具</b>' +
     btn('check', '录入检查', 'tt-check') +
     btn('focus', '重点关注') +
     btn('forecast', '估分复盘') +
     btn('reports', '教学报告') +
     btn('guide', '使用引导');
-  $('.main-content').prepend(bar);
+  function mount({ root, body }, assistant) {
+    root.id = 'tt-menu';
+    const trigger = $('summary', root);
+    trigger.setAttribute('aria-label', '教学工具');
+    trigger.setAttribute('aria-controls', bar.id);
+    trigger.title = '教学工具';
+    trigger.innerHTML = gk2IconMarkup('book');
+    bar.className = body.className;
+    body.replaceWith(bar);
+    assistant.before(root);
+    root.addEventListener('toggle', () => { if (root.open) sync(); });
+  }
   const key = () => 'gk2_follow_v1:' + JSON.stringify([gk2Policy.auth()?.mode, gk2Policy.auth()?.teacherId]);
   let selected = new Set(),
     filter = '全部',
@@ -80,12 +91,13 @@
     if (!window.app?.ui || !window.gk2Policy?.auth()) return;
     let e = exam();
     if (!e) {
+      bar.parentElement?.classList.remove('tt-pending');
       $('.tt-check', bar).textContent = '录入检查';
       return;
     }
     if (gk2.page === 'exams' && !$('.tt-entry-note', bar))
-      $('i', bar).insertAdjacentHTML(
-        'beforebegin',
+      bar.insertAdjacentHTML(
+        'beforeend',
         '<span class="tt-entry-note">点击姓名旁圆点标记缺考 · 空白未录，0 为有效分</span>',
       );
     if (gk2.page !== 'exams') $('.tt-entry-note', bar)?.remove();
@@ -93,6 +105,7 @@
     for (const action of ['focus', 'forecast', 'reports'])
       bar.querySelector('[data-tt="' + action + '"]').hidden = jlpt;
     const n = roster(e).filter((s) => !['已录入', '有效零分', '缺考'].includes(status(s, e))).length;
+    bar.parentElement?.classList.toggle('tt-pending', n > 0);
     $('.tt-check', bar).textContent = '录入检查' + (n ? ' · ' + n : ' ✓');
   }
   function history(e) {
@@ -864,6 +877,7 @@
       if (!b) return;
       ev.preventDefault();
       ev.stopImmediatePropagation();
+      if (bar.contains(b)) gk2Disclosure.setMenu(bar.closest('details'), false);
       if (b.dataset.ttState)
         applyFilter(b.closest('details'), b.getAttribute('aria-pressed') === 'true' ? '全部' : b.dataset.ttState);
       else action(b.dataset.tt, b);
@@ -882,7 +896,7 @@
       reports();
     }
   });
-  window.gk2TeacherTools = { action, insight, dashboard, sync };
+  window.gk2TeacherTools = { action, insight, dashboard, sync, mount };
   document.addEventListener('input', (ev) => {
     if (ev.target.matches('#view-exams input.score-input')) {
       clearTimeout(window.gk2ToolsTimer);
