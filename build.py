@@ -123,7 +123,7 @@ def build(destination):
   if (location.protocol==='file:' && url.origin==='https://gakupo.nekosensei.cn' &&
       !url.username && !url.password && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/api\/(session|roster|roster-import)$/.test(url.pathname) ||
-       ['?scope=gakuten-class-edit','?scope=study-evidence'].includes(url.search) && url.pathname==='/api/roster' && method==='POST' ||
+       ['?scope=gakuten-class-edit','?scope=study-evidence','?scope=study-forecast'].includes(url.search) && url.pathname==='/api/roster' && method==='POST' ||
        scopedTemplate && url.pathname==='/api/gakuten-templates') &&
       (/^\/api\/(roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) && ['GET','POST'].includes(method) ||
        url.pathname==='/api/session' && ['POST','DELETE'].includes(method))) {
@@ -137,7 +137,7 @@ def build(destination):
     return nativeFetch(input,{...options,redirect:'error',credentials:'same-origin'});
   if (url.origin===location.origin && location.hostname==='chengji.nekosensei.cn' && !url.hash &&
       (!url.search || url.search==='?scope=gakuten-roster' && /^\/gakupo-directory\/(session|roster|roster-import)$/.test(url.pathname) ||
-       ['?scope=gakuten-class-edit','?scope=study-evidence'].includes(url.search) && url.pathname==='/gakupo-directory/roster' && method==='POST' ||
+       ['?scope=gakuten-class-edit','?scope=study-evidence','?scope=study-forecast'].includes(url.search) && url.pathname==='/gakupo-directory/roster' && method==='POST' ||
        scopedTemplate && url.pathname==='/gakupo-directory/gakuten-templates') && (
       /^\/gakupo-directory\/(session|roster|roster-import|teachers|gakuten-templates|gakuten-preferences)$/.test(url.pathname) &&
           (['GET','POST'].includes(method) || method==='DELETE' && url.pathname.endsWith('/session'))

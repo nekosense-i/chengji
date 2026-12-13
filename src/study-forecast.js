@@ -1,4 +1,4 @@
-/* Forecasts are local, separate from official scores and teacher targets.
+/* Forecasts are separate from official scores and teacher targets.
    Only snapshots taken before an exam can be paired with its result. */
 (() => {
     const mean=xs=>xs.reduce((a,b)=>a+b,0)/xs.length;
@@ -75,18 +75,51 @@
         const coverage=mean(pairs.map(p=>Number(p.actual>=p[band][0]&&p.actual<=p[band][1])));
         return '平均绝对误差 '+round(mae)+' 分，覆盖 '+round(coverage*100)+'%，平均宽度 '+round(mean(pairs.map(p=>p[band][1]-p[band][0])))+' 分';
     };
-    UI.prototype.openStudyForecast=async function(){
+    // One result per anchor, even after many daily snapshots or a late score entry.
+    function match(rows,snapshots){
+        const byStudent=new Map(), pairs=[];
+        for(const sample of snapshots){
+            if(!byStudent.has(sample.id))byStudent.set(sample.id,[]);
+            byStudent.get(sample.id).push(sample);
+        }
+        for(const row of rows){
+            const chosen=new Map();
+            for(const p of byStudent.get(row.s.id)||[]){
+                const history=row.valid.filter(v=>signature(v.exam)===p.signature);
+                const anchor=history.findIndex(v=>JSON.stringify([row.s.id,v.exam.id])===p.key&&v.exam.date===p.date);
+                if(anchor<0||p.frozenDay<p.date)continue;
+                const next=history[anchor+1];
+                if(!next){
+                    if(p.key===row.key&&p.manual!==false)row.frozen=p;
+                    continue;
+                }
+                if(p.frozenDay>=next.exam.date)continue;
+                const old=chosen.get(p.key);
+                if(!old||(old.manual===false&&(p.manual!==false||p.frozenDay>old.frozenDay)))
+                    chosen.set(p.key,{...p,actual:next.total,exam:next.exam.id,examName:next.exam.name,name:row.s.name});
+            }
+            pairs.push(...chosen.values());
+        }
+        return pairs;
+    }
+    async function run(background){
         const {data}=this.store.state, auth=window.__gakutenAuth.getAuth();
         if(!auth)return;
+        const cloud=!window.gk2ReleaseTest&&(auth.cloudAdmin||auth.sharedDirectory);
+        if(background&&!cloud)return;
         const stamp=JSON.stringify(auth), today=date();
-        const people=data.students.filter(s=>this._studentMatchesFocusForExam(s)&&s.teachingCategory!=='study-abroad');
-        const d=document.createElement('dialog');
-        d.className='gk2-drill study-forecast';
-        d.innerHTML='<header><h3>下次考试预估</h3><button type="button">关闭</button></header><div class="gk2-drill-body">正在核对同卷型实考和学习记录…</div>';
-        d.querySelector('button').onclick=()=>d.close();
-        d.onclose=()=>d.remove();document.body.append(d);d.showModal();
-        const body=d.lastElementChild;
-        if(!people.length){body.textContent='当前范围没有可用的在班学生，请先选择教学班。';return}
+        const sameAccount=()=>JSON.stringify(window.__gakutenAuth.getAuth())===stamp;
+        const people=data.students.filter(s=>this._studentMatchesFocusForExam(s,null,background?{}:undefined)&&s.teachingCategory!=='study-abroad');
+        let d,body;
+        if(!background){
+            d=document.createElement('dialog');
+            d.className='gk2-drill study-forecast';
+            d.innerHTML='<header><h3>下次考试预估</h3><button type="button">关闭</button></header><div class="gk2-drill-body">正在核对同卷型实考和学习记录…</div>';
+            d.querySelector('button').onclick=()=>d.close();
+            d.onclose=()=>d.remove();document.body.append(d);d.showModal();
+            body=d.lastElementChild;
+        }
+        if(!people.length){if(body)body.textContent='当前范围没有可用的在班学生，请先选择教学班。';return}
         const exams=data.exams.filter(e=>e.date&&e.date<=today&&e.maxTotal>0&&!e.assessmentRule?.kind?.startsWith('jlpt')&&!/JLPT/i.test(e.name)).sort((a,b)=>a.date.localeCompare(b.date));
         const rows=people.map(s=>{
             const valid=[];
@@ -99,41 +132,80 @@
             const history=latest?valid.filter(v=>signature(v.exam)===signature(latest)):[];
             const selected=data.exams.find(e=>e.id===this.store.state.currentExamId);
             const goal=selected&&Utils.canReadStudent(s,selected)?this.store.getScore(s.id,selected.id)?.estimatedTotal:null;
-            return {s,latest,history,goal};
+            return {s,latest,history,goal,valid,key:latest&&JSON.stringify([s.id,latest.id])};
         });
-        let records={},note='未连接共享名单，仅查看历史成绩。';
+        if(background&&!rows.some(r=>r.history.length>=2))return;
+        const storageKey='gk2_study_forecast_v1:'+JSON.stringify([window.gk2ReleaseTest?'test':'live',auth.teacherId||auth.mode]);
+        let local=[],localWarning='';
+        try{
+            const old=JSON.parse(localStorage.getItem(storageKey)||'[]');
+            if(!Array.isArray(old))throw Error('本机记录格式错误');
+            local=old;
+        }catch(error){localWarning='本机旧记录无法读取，原数据已保留。'}
+        const request=extra=>window.gk2TeacherAccounts.directoryRequest('roster?scope=study-forecast',{
+            ids:people.map(s=>s.id),userId:auth.teacherId||'admin',...extra});
+        let records={},note='未连接共享名单，仅查看历史成绩。',snapshots=local,ready=false;
         const fixture=window.gk2ReleaseTest&&location.hostname==='127.0.0.1'&&document.getElementById('study-local-fixture');
         if(fixture){
             records=JSON.parse(fixture.textContent);
-            note='本机测试班 · 已关联 '+people.filter(s=>Object.hasOwn(records,s.id)).length+' 人，刷新后读取最新登记。';
-        }else if(!window.gk2ReleaseTest&&(auth.cloudAdmin||auth.sharedDirectory)){
+            note='本机测试班 · 已关联 '+people.filter(s=>Object.hasOwn(records,s.id)).length+' 人。';
+        }else if(cloud){
             try{
                 const since=rows.map(r=>r.latest?.date).filter(Boolean).sort()[0]||today;
-                const response=await window.gk2TeacherAccounts.directoryRequest('roster?scope=study-evidence',{ids:people.map(s=>s.id),since,userId:auth.teacherId||'admin'});
-                if(!response?.records)throw Error('共享服务尚未更新');
+                const cutoffs=Object.create(null);
+                for(const {s,valid} of rows){
+                    const previous=new Map();
+                    cutoffs[s.id]=[];
+                    for(const {exam} of valid){
+                        const type=signature(exam);
+                        if(previous.has(type))cutoffs[s.id].push([previous.get(type),exam.date]);
+                        previous.set(type,exam.id);
+                    }
+                }
+                const response=await request({since,cutoffs});
+                if(!response.records||!Array.isArray(response.snapshots))throw Error('云端版本不匹配');
                 records=response.records;
+                snapshots=response.snapshots;
+                ready=true;
                 note='Gakupo 已关联 '+people.filter(s=>Object.hasOwn(records,s.id)).length+' / '+people.length+' 人。';
-            }catch(error){note='学习记录读取失败，仅显示历史参考。'+error.message}
+            }catch(error){
+                if(background)throw error;
+                note='云端读取失败，本次未自动保存。'+error.message;
+            }
         }
-        const sameAccount=()=>JSON.stringify(window.__gakutenAuth.getAuth())===stamp;
-        if(!d.open||!sameAccount()){d.close();return}
-        const storageKey='gk2_study_forecast_v1:'+JSON.stringify([window.gk2ReleaseTest?'test':'live',auth.teacherId||auth.mode]);
-        const snapshots=JSON.parse(localStorage.getItem(storageKey)||'[]');
-        const pairs=[],pending=[];
+        if(!sameAccount()||(d&&!d.open)){d?.close();return}
+        const manual=new Set(snapshots.filter(p=>p.manual!==false).map(p=>p.key));
+        const legacy=ready?local.filter(p=>Object.hasOwn(records,p.id)&&!manual.has(p.key)):[];
+        const pairs=match(rows,snapshots.concat(legacy)),pending=[],plans=[];
         for(const row of rows){
             const {s,latest,history}=row;
             if(!latest)continue;
-            row.key=JSON.stringify([s.id,latest.id]);
             const events=(records[s.id]||[]).filter(e=>e.date>latest.date&&e.date<=today).sort((a,b)=>a.date.localeCompare(b.date)||a.at-b.at);
             row.observation=summarize(events);
             row.linked=Object.hasOwn(records,s.id);
             row.signature=signature(latest);
-            for(const sample of snapshots.filter(p=>p.id===s.id&&p.signature===row.signature)){
-                const next=history.find(v=>v.exam.date>sample.date);
-                if(next&&next.exam.date>sample.frozenDay)pairs.push({...sample,actual:next.total,exam:next.exam.id});
-                if(row.key===sample.key)row.frozen=sample;
+            if(history.length<2||!row.linked)continue;
+            const samples=pairs.filter(p=>p.signature===row.signature);
+            const options=[null,-1,0,1].map(t=>estimate(history,t,samples,latest.maxTotal));
+            plans.push({id:s.id,key:row.key,date:latest.date,signature:row.signature,options});
+        }
+        let saved=false;
+        if(ready&&(plans.length||legacy.length)){
+            try{
+                const result=await request({plans,legacy});
+                if(!sameAccount()||(d&&!d.open)){d?.close();return}
+                const fresh=new Map(result.snapshots.filter(p=>p.frozenDay===result.today&&!p.manual).map(p=>[p.key,p]));
+                for(const row of rows)row.auto=fresh.get(row.key);
+                saved=true;
+                note+=' 今日云端已保存 '+rows.filter(r=>r.auto).length+' 人。';
+            }catch(error){
+                if(background)throw error;
+                note+=' 本次云端保存失败。'+error.message;
             }
         }
+        if(background)return;
+        if(!sameAccount()||!d.open){d.close();return}
+        note+=localWarning;
         const tasks=new Map();
         for(const row of rows)for(const e of records[row.s.id]||[]){
             if(!row.latest||e.date<=row.latest.date||e.field!=='hw'||!['band','exact'].includes(e.measure)||!/^[A-E]$/.test(e.first))continue;
@@ -144,29 +216,59 @@
         const distributions=[...tasks.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,12);
         const html=rows.map(row=>{
             const {s,latest,history,goal,observation:o}=row;
-            const samples=pairs.filter(p=>p.signature===row.signature);
-            const estimateNow=latest&&estimate(history,o.trend,samples,latest.maxTotal);
-            const prediction=row.frozen||estimateNow;
-            if(estimateNow&&!row.frozen&&row.linked)pending.push({key:row.key,id:s.id,date:latest.date,signature:row.signature,trend:o.trend,...estimateNow,frozenDay:today,at:Date.now(),summary:o.summary});
+            const estimateNow=latest&&estimate(history,o.trend,pairs.filter(p=>p.signature===row.signature),latest.maxTotal);
+            const prediction=row.frozen||row.auto||estimateNow;
+            if(estimateNow&&!row.frozen&&row.linked&&(cloud?row.auto:!localWarning))pending.push({key:row.key,id:s.id,date:latest.date,signature:row.signature,trend:o.trend,...estimateNow,frozenDay:today,at:Date.now(),summary:o.summary});
             const status=prediction?.trained?'研究估分':prediction?.calibrated?'历史估分':'历史范围';
             const obs=!latest?'缺少实考':!row.linked?'无关联记录':o.summary;
             const band=prediction?prediction.band.join('～'):'暂不估分';
-            return '<tr><td>'+escape(s.name)+'</td><td>'+(history.at(-1)?.total??'—')+'</td><td>'+(goal>0?Number(goal):'—')+'</td><td><b>'+band+'</b><small>'+(prediction?status+(row.frozen?' · 已冻结':''):'同卷型实考不足')+'</small></td><td><details><summary>'+escape(!row.linked||!latest?obs:o.trend===null?'证据不足 · '+o.count+' 次':o.trend>0?'近期改善':o.trend<0?'近期下降':'变化不明显')+'</summary>'+escape(obs)+'<br>同卷型实考 '+history.slice(-4).map(v=>v.total).join(' → ')+(latest?' · '+escape(latest.name):'')+(row.frozen?'<br>冻结时 · '+escape(row.frozen.summary):'')+'</details></td></tr>';
+            return '<tr><td>'+escape(s.name)+'</td><td>'+(history.at(-1)?.total??'—')+'</td><td>'+(goal>0?Number(goal):'—')+'</td><td><b>'+band+'</b><small>'+(prediction?status+(row.frozen?' · 已冻结':row.auto?' · 自动保存':''):'同卷型实考不足')+'</small></td><td><details><summary>'+escape(!row.linked||!latest?obs:o.trend===null?'证据不足 · '+o.count+' 次':o.trend>0?'近期改善':o.trend<0?'近期下降':'变化不明显')+'</summary>'+escape(obs)+'<br>同卷型实考 '+history.slice(-4).map(v=>v.total).join(' → ')+(latest?' · '+escape(latest.name):'')+(row.frozen?'<br>冻结时 · '+escape(row.frozen.summary):'')+'</details></td></tr>';
         }).join('');
         const matched=pairs.filter(p=>p.trained);
         body.innerHTML='<p>'+escape(note)+' 教师目标取当前所选考试。最近最多四次同卷型实考用于历史参考，换卷时请谨慎使用。</p>'+
             '<p>历史范围仅表示历次最低至最高分。积累至少 20 条同趋势考后结果且跨两个考次后，才使用学习表现修正。区间覆盖率待验证。</p>'+
-            '<div class="study-freeze"><button type="button" '+(!pending.length?'disabled':'')+'>冻结本次参考（'+pending.length+' 人）</button><span>仅保存在当前浏览器，不修改实考和目标。</span></div>'+
+            '<div class="study-freeze"><button type="button" '+(!pending.length?'disabled':'')+'>冻结本次参考（'+pending.length+' 人）</button><span>'+(cloud?'每天自动保存，考后取考前最后一份。手动冻结优先。':'仅保存在当前浏览器，不修改实考和目标。')+'</span></div>'+
             (pairs.length?'<p>考后核对 · '+pairs.length+' 人次<br>历史基线　'+metric(pairs,'baseCenter','baseline')+'</p>':'')+
+            (pairs.length?'<details><summary>查看考后明细</summary><table><thead><tr><th>学生</th><th>考试</th><th>考前记录</th><th>参考区间</th><th>实考</th><th>绝对误差</th></tr></thead><tbody>'+pairs.map(p=>'<tr><td>'+escape(p.name)+'</td><td>'+escape(p.examName)+'</td><td>'+escape(p.frozenDay)+(p.manual===false?' 自动':p.legacy?' 本机迁入':' 手动')+'</td><td>'+p.band.join('～')+'</td><td>'+p.actual+'</td><td>'+round(Math.abs(p.actual-p.center))+'</td></tr>').join('')+'</tbody></table></details>':'')+
             (matched.length?'<p>同批比较 · '+matched.length+' 人次<br>仅历史　'+metric(matched,'baseCenter','baseline')+'<br>含日常　'+metric(matched,'center','band')+'</p>':'')+
             (distributions.length?'<details><summary>近期作业分布 · 仅含已核实评级</summary>'+distributions.map(t=>'<p>'+escape(t.date+' · '+t.room+' · '+t.name)+'　'+t.grades.length+' 人　'+[...'ABCDE'].map(g=>g+' '+t.grades.filter(v=>v===g).length).join(' / ')+'</p>').join('')+'</details>':'')+
             '<table><thead><tr><th>学生</th><th>上次实考</th><th>教师目标</th><th>参考区间</th><th>近期依据</th></tr></thead><tbody>'+html+'</tbody></table>';
-        body.querySelector('button').onclick=event=>{
+        body.querySelector('button').onclick=async event=>{
             if(!sameAccount()){d.close();return}
+            if(cloud){
+                if(!saved)return;
+                const button=event.currentTarget;
+                button.disabled=true;
+                try{
+                    await request({freeze:pending.map(p=>p.key)});
+                    if(!sameAccount()||!d.open)return;
+                    d.close();
+                    await this.openStudyForecast();
+                }catch(error){
+                    button.disabled=false;
+                    button.nextElementSibling.textContent='冻结失败。'+error.message;
+                }
+                return;
+            }
             const current=JSON.parse(localStorage.getItem(storageKey)||'[]'), ids=new Set(current.map(p=>p.key));
             try{localStorage.setItem(storageKey,JSON.stringify(current.concat(pending.filter(p=>!ids.has(p.key)))))}
             catch(error){event.target.nextElementSibling.textContent='保存失败，请检查浏览器存储空间。';return}
             event.target.disabled=true;event.target.textContent='已冻结 · '+today;
         };
-    };
+    }
+    UI.prototype.openStudyForecast=function(){return run.call(this,false)};
+    let timer,busy=false;
+    function schedule(){
+        clearTimeout(timer);
+        timer=setTimeout(async()=>{
+            if(busy||document.hidden||!navigator.onLine||!window.app?.ui)return;
+            busy=true;
+            try{await run.call(window.app.ui,true)}
+            catch(error){console.warn('估分自动保存未完成',error.message)}
+            finally{busy=false}
+        },3000);
+    }
+    for(const event of ['load','online','gk2-auth-changed','gk2-grades-confirmed'])window.addEventListener(event,schedule);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
+    setInterval(schedule,30*60*1000);
 })();

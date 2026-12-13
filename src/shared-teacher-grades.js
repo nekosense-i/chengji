@@ -222,6 +222,7 @@
             store._syncInFlight = null;
             store.lastLocalDataSnapshot = store.cloneSyncState();
             store.rebuildScoreIndex();
+            if(dataChanged||operationId)window.dispatchEvent(new Event('gk2-grades-confirmed'));
             if (ui.pendingCreatedExamId && ui.selectCreatedExam(ui.pendingCreatedExamId)) {
                 ui.pendingCreatedExamId = null;
             } else if (dataChanged) {
