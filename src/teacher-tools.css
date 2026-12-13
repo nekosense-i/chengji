@@ -1,0 +1,508 @@
+.gk2-entry-clear-wrap,
+.tt-hide {
+  display: none !important;
+}
+#tt-bar,
+.tt-card,
+#tt-dialog {
+  color: #314463;
+  font:
+    14px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    'PingFang SC',
+    sans-serif;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+#tt-bar {
+  display: flex;
+  align-items: center;
+  flex: 0 0 41px;
+  gap: 5px;
+  padding: 0 17px;
+  background: #f6f7ff;
+  border-bottom: 1px solid #e1e5f3;
+  overflow: auto;
+  white-space: nowrap;
+  order: -10;
+}
+#tt-bar > b {
+  color: #6459b7;
+  font-size: 13px;
+}
+#tt-bar > span {
+  font-size: 12px;
+  color: #63708a;
+  margin-right: 5px;
+}
+#tt-bar i {
+  flex: 1;
+}
+:is(#tt-bar, .tt-card, #tt-dialog, .gk2-entry-class-group) .tt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f3f5fd;
+  color: #3d5274;
+  border: 1px solid #dee4f2;
+  font: inherit;
+  font-weight: 550;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: none;
+  padding: 7px 13px;
+  border-radius: 10px;
+  cursor: pointer;
+  min-height: 0;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+#tt-bar .tt-btn {
+  background: transparent;
+  border: 0;
+  border-radius: 18px;
+  padding: 5px 11px;
+  color: #435677;
+}
+#tt-bar .tt-check,
+#tt-bar [data-tt='scope'] {
+  background: white;
+  box-shadow: 0 1px 4px #24407517;
+  color: #534aaa;
+}
+:is(#tt-bar, .tt-card, #tt-dialog, .gk2-entry-class-group) .tt-btn:is(:hover, .tt-on) {
+  background: #e8e7ff;
+  color: #5042b1;
+}
+#tt-dialog .tt-primary {
+  background: #6257d7;
+  color: white;
+  border-color: #6257d7;
+}
+#tt-dialog .tt-primary:hover {
+  background: #5145c8;
+}
+:is(.tt-card, #tt-dialog) .tt-link {
+  color: #475bc2;
+  background: none;
+  padding: 4px;
+  border: none;
+  font-size: 14px;
+}
+#tt-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: min(890px, 94vw);
+  max-height: 89dvh;
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 22px 64px #12234730;
+  background: white;
+  overflow: hidden;
+}
+#tt-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+#tt-dialog.tt-small {
+  width: min(465px, 94vw);
+}
+#tt-dialog::backdrop {
+  background: #1c2c4952;
+  backdrop-filter: blur(3px);
+}
+#tt-dialog :is(header, footer) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: space-between;
+  padding: 17px 24px;
+  border-bottom: 1px solid #e7ebf3;
+  flex: none;
+}
+#tt-dialog footer {
+  justify-content: flex-end;
+  border-top: 1px solid #e7ebf3;
+  border-bottom: none;
+  padding: 13px 24px;
+}
+#tt-dialog h2 {
+  font-size: 18px;
+  margin: 0;
+  color: #273b5b;
+}
+#tt-dialog h3 {
+  font-size: 16px;
+  margin: 10px 0;
+}
+#tt-dialog section {
+  padding: 18px 24px 24px;
+  overflow: auto;
+  min-height: 0;
+}
+#tt-dialog .tt-close {
+  padding: 7px;
+  background: #f7f8fc;
+}
+#tt-dialog section > .tt-btn {
+  margin: 4px;
+}
+#tt-dialog .tt-note {
+  color: #586c89;
+  font-size: 14px;
+  line-height: 1.8;
+  margin: 0 0 15px;
+}
+#tt-dialog .tt-scroll + .tt-note {
+  margin-top: 16px;
+}
+#tt-dialog .tt-scroll {
+  overflow: auto;
+  border: 1px solid #e5e9f3;
+  border-radius: 12px;
+}
+#tt-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  margin: 0;
+  min-width: 0;
+}
+#tt-dialog :is(th, td) {
+  text-align: left;
+  font-size: 14px;
+  white-space: normal;
+  padding: 11px 12px;
+  border: none;
+  border-bottom: 1px solid #edf0f6;
+  height: auto;
+  background: white;
+  color: #344969;
+}
+#tt-dialog th {
+  background: #f6f8fc;
+  font-weight: 550;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#tt-dialog tr:hover td {
+  background: #fafaff;
+}
+#tt-dialog .tt-key {
+  color: #5447bd;
+  background: #eeeefe;
+  padding: 4px 10px;
+  border-radius: 7px;
+}
+.tt-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin: 4px 0 19px;
+}
+.tt-metrics div {
+  padding: 12px 15px;
+  background: #f4f6fc;
+  border-radius: 13px;
+  font-size: 13px;
+  color: #50617b;
+}
+.tt-metrics strong {
+  display: block;
+  color: #3a5081;
+  font-size: 23px;
+}
+.tt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+#tt-dialog .tt-tabs button {
+  border-radius: 20px;
+  padding: 6px 12px;
+  border: none;
+}
+#tt-dialog .tt-tabs .tt-on {
+  background: #6157cc;
+  color: white;
+}
+#tt-student {
+  padding: 7px;
+  border: 1px solid #d7ddeb;
+  border-radius: 9px;
+  margin-bottom: 14px;
+}
+#tt-paper {
+  border-top: 1px solid #e2e8f1;
+  padding-top: 15px;
+}
+#tt-paper h2 {
+  margin-bottom: 6px;
+}
+.tt-empty {
+  margin: auto;
+  padding: 25px;
+  text-align: center;
+  color: #5b6c8d;
+}
+#overview-dashboard-card [data-ov-card]:has(> .tt-card) {
+  position: relative !important;
+}
+.tt-card {
+  position: absolute;
+  inset: 0;
+  background: white;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(12px, 1.25vw, 21px);
+  z-index: 5;
+  border-radius: inherit;
+}
+.tt-title,
+.tt-rows > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.tt-title b {
+  font-size: 15px;
+}
+.tt-title .tt-link {
+  font-size: 12px;
+}
+.tt-rows {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+.tt-rows > div {
+  flex: 1;
+  min-height: 34px;
+  border-bottom: 1px solid #edf0f6;
+}
+.tt-rows > div:last-child {
+  border: none;
+}
+.tt-rows > div span {
+  font-size: 13px;
+  color: #607494;
+  min-width: 28px;
+  text-align: right;
+}
+.tt-rows strong {
+  width: 60px;
+  text-align: right;
+  font-size: 16px;
+}
+.tt-rows b {
+  min-width: 44px;
+  text-align: right;
+  font-size: 14px;
+}
+.tt-rows i {
+  flex: 1;
+  height: 10px;
+  border-radius: 8px;
+  background: #f0f3f9;
+  overflow: hidden;
+}
+.tt-rows em {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+}
+.tt-rows .tt-btn {
+  min-width: 52px;
+  justify-content: flex-start;
+}
+.tt-card small {
+  font-size: 12px;
+  color: #657797;
+  padding-top: 6px;
+}
+.tt-up {
+  color: #128061;
+}
+.tt-down {
+  color: #bd534f;
+}
+body.gk2-navigation #view-exams .gk2-entry-class-group > summary .gk2-entry-clear-wrap {
+  display: none !important;
+}
+#view-exams [data-tt-state] {
+  cursor: pointer !important;
+  pointer-events: auto !important;
+}
+#view-exams [data-tt-state]:is(:hover, [aria-pressed='true']) {
+  box-shadow: 0 0 0 2px #7871d5 !important;
+}
+#view-exams .tt-return {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 18px;
+}
+body.gk2-navigation #view-analysis tr:has(.gk2-target-status-label) td {
+  background: #fff !important;
+  color: #425474 !important;
+}
+body.gk2-navigation #view-analysis tr:has(.gk2-target-status-label):nth-child(even) td {
+  background: #f8faff !important;
+}
+body.gk2-navigation #view-analysis tr:has(.gk2-target-status-label) td:last-child {
+  color: revert;
+}
+.gk2-target-status-label {
+  font-size: 13px;
+  padding: 4px 9px;
+  border-radius: 16px;
+  background: #f0f3f9;
+}
+body.gk2-navigation #view-details .gk2-details-score-table :is(th, td):nth-child(2) {
+  width: 122px !important;
+  min-width: 110px !important;
+}
+#view-exams .score-status-dot {
+  cursor: pointer !important;
+}
+#view-exams .score-input:not(:focus):not([aria-invalid='true']) {
+  box-shadow: none;
+}
+@media (max-width: 1100px) {
+  #tt-bar {
+    gap: 2px;
+    padding: 0 10px;
+  }
+  #tt-bar .tt-btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  .tt-rows > div {
+    gap: 6px;
+  }
+  .tt-card small {
+    font-size: 11px;
+  }
+  .tt-rows > div {
+    min-height: 30px;
+  }
+}
+@media (max-width: 680px) {
+  .tt-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #tt-dialog section {
+    padding: 12px;
+  }
+  #tt-bar {
+    flex-basis: 40px;
+  }
+}
+@media print {
+  body:has(#tt-dialog[open] #tt-paper) > *:not(#tt-dialog),
+  #tt-dialog > :not(section),
+  #tt-dialog section > :not(#tt-paper) {
+    display: none !important;
+  }
+  html:has(#tt-dialog[open] #tt-paper),
+  body:has(#tt-dialog[open] #tt-paper),
+  #tt-dialog[open],
+  #tt-dialog section,
+  #tt-paper,
+  .tt-scroll {
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    width: 100% !important;
+    position: static !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  #tt-dialog::backdrop {
+    background: transparent;
+  }
+  tr {
+    break-inside: avoid;
+  }
+}
+body.gk2-fit-board.gk2-comfort #view-analysis > .content-body.overview-mode {
+  height: calc(100dvh - var(--gk2-toolbar-height, 64px) - 41px) !important;
+}
+body.gk2-navigation #view-exams .gk2-entry-class-group .gk2-entry-stats.tt-stats-hidden {
+  display: none !important;
+}
+body.gk2-navigation #view-exams .score-input:not(:focus):not([aria-invalid='true'])[style*='danger'] {
+  background: #fff6f4 !important;
+  color: #a54a44 !important;
+}
+#tt-dialog .tt-scroll tr:has(.tt-key) td:has(.tt-key) {
+  background: #f7f7ff;
+}
+#tt-dialog .tt-scroll td:has(.tt-key) strong {
+  display: inline-block;
+  min-width: 44px;
+  text-align: center;
+}
+#tt-dialog .tt-scroll tr:has(.tt-key) td {
+  white-space: nowrap;
+}
+#tt-dialog .tt-scroll td .tt-link {
+  font-size: 14px;
+}
+#tt-bar button:focus-visible,
+.tt-btn:focus-visible {
+  outline: 2px solid #675cca;
+  outline-offset: 1px;
+}
+@media print {
+  #tt-dialog[open] #tt-paper,
+  #tt-dialog[open] #tt-paper * {
+    visibility: visible !important;
+    print-color-adjust: exact;
+  }
+  #tt-dialog[open] #tt-paper {
+    page: pvreport;
+  }
+  @page pvreport {
+    size: A4 portrait;
+    margin: 16mm;
+  }
+  #tt-paper tr {
+    break-inside: avoid;
+  }
+}
+@media (min-width: 950px) and (max-height: 845px) {
+  body.gk2-app.gk2-fit-board .gk2-insights .gk2-insight-card p {
+    display: -webkit-box !important;
+    white-space: normal !important;
+    -webkit-line-clamp: 2 !important;
+    line-clamp: 2 !important;
+    max-height: 34px !important;
+    line-height: 16px !important;
+  }
+}
+#tt-bar > .tt-entry-note {
+  color: #5b6580;
+  font-size: 12px;
+}
+@media (max-width: 1270px) {
+  #tt-bar > .tt-entry-note {
+    display: none;
+  }
+}
+#tt-bar [hidden] {
+  display: none !important;
+}
+body:not(.auth-ready) #tt-bar {
+  display: none !important;
+}
+#tt-dialog .tt-scroll td:first-child {
+  white-space: nowrap;
+}

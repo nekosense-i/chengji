@@ -9,6 +9,50 @@ from release_review import core_fixes, comparison_fixes
 ROOT = Path(__file__).resolve().parent
 
 
+def teacher_tools(core, features):
+    # Keep the immutable release bundles intact. Connect the tools to the existing
+    # overview scope and the original guarded exam actions at build time.
+    def once(text, old, new):
+        if text.count(old) != 1:
+            raise RuntimeError('Teacher tools anchor changed: ' + old[:80])
+        return text.replace(old, new, 1)
+
+    core = core.replace('考前预估总分', '教师目标分').replace('预估/目标分数', '教师目标分')
+    core = core.replace('填写预估分。', '填写教师目标分。').replace('>目标分数<', '>教师目标分<')
+    core = once(core, '</strong><span class="auto-calc-badge">共 ${students.length} 人',
+                '</strong><span class="auto-calc-badge" tabindex="0" role="button" data-tt-state="全部">共 ${students.length} 人')
+    core = once(core, '<span class="gk2-target-status-label">',
+                '<span style="color:${statusColor};background:${bgColor}" class="gk2-target-status-label">')
+    # Filtered-out rows must never receive pasted values or bulk edits.
+    for name in ('allRows', 'rows'):
+        core = once(core, f"const {name} = Array.from(tbody.querySelectorAll('tr'));",
+                    f"const {name} = Array.from(tbody.querySelectorAll('tr:not(.tt-hide)'));")
+    core = core.replace("wrapper.querySelectorAll('tr[data-gk2-entry-student]')",
+                        "wrapper.querySelectorAll('tr[data-gk2-entry-student]:not(.tt-hide)')")
+    core = once(core, "if (String(input.value || '').trim() !== '') return;",
+                "if (input.closest('tr.tt-hide') || String(input.value || '').trim() !== '') return;")
+    core = once(core, '为【${field}】所有空单元格填充', '为【${field}】当前显示的空单元格填充')
+    core = once(core, 'studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},',
+                'classAtExam:Utils.getClassForExam, studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},')
+    features = once(features, 'class="gk2-entry-status-chip ${modifier}"',
+                    'class="gk2-entry-status-chip ${modifier}" role="button" tabindex="0" data-tt-state="${state}"')
+    features = once(features, 'G.drill(x.title,x.rows,exam,x.text);',
+                    'if(jlptRule||x.title.includes("班级表现")) G.drill(x.title,x.rows,exam,x.text);else gk2TeacherTools.insight(x,exam);')
+    features = once(features, 'const groups={};valid.forEach',
+                    'queueMicrotask(()=>gk2TeacherTools.dashboard(history,eligible));const groups={};valid.forEach')
+    features = once(features, 'G.entryProgress=function(){', 'G.entryProgress=function(){window.gk2TeacherTools?.sync();')
+    features = once(features, 'G.page=page;document.body.dataset.gk2Page=page;',
+                    'G.page=page;document.body.dataset.gk2Page=page;queueMicrotask(()=>gk2TeacherTools.sync());')
+    start = features.index(",remove=makeEntryIconAction('gk2-entry-delete-exam'")
+    end = features.index('group.append(create,remove,search);', start) + len('group.append(create,remove,search);')
+    features = features[:start] + """,upload=makeEntryIconAction('tt-upload','导入成绩','upload','is-import',()=>gk2TeacherTools.action('import'));group.append(create,upload,search);""" + features[end:]
+    features = once(features, "$('#gk2-entry-delete-exam').disabled=!selected;", "$('#tt-upload').disabled=!selected;")
+    features = once(features, 'more.body.append(format);', """more.body.append(format);
+    more.body.append(button('清空指定班级成绩…',()=>gk2TeacherTools.action('clear')),button('删除本场考试…',()=>ui.deleteExam(gk2.entryExamId)));""")
+    features += '\n;' + (ROOT / 'src/teacher-tools.js').read_text()
+    return core, features
+
+
 def add_disclosure_core(core):
     anchor = '            return { Store, Sync, UI };'
     old = "const isOpen = panel.style.display !== 'none';\n                    panel.style.display = isOpen ? 'none' : 'flex';"
@@ -868,10 +912,13 @@ def build(destination):
         raise RuntimeError('Analysis tab anchor changed')
     features = features.replace(anchor, anchor + '''
    const estimate = document.createElement('button');
-   estimate.type='button'; estimate.className='analysis-tab'; estimate.textContent='考前估分';
+   estimate.type='button'; estimate.className='analysis-tab'; estimate.textContent='系统估分';
    estimate.onclick=()=>window.app.ui.openStudyForecast();
    analysis.querySelector('[data-type="target"]').after(estimate);''', 1)
     core=core_fixes(core)
+    core, features = teacher_tools(core, features)
+    styles += '\n' + (ROOT / 'src/teacher-tools.css').read_text()
+
     environment=environment.replace("function id(v,p,map){if(!text(v)||! /^[A-Za-z0-9_-]+$/.test(v))", "function id(v,p,map){if(!text(v)||!(map===students?/^(?:gakupo:)?[A-Za-z0-9_-]+$/:/^[A-Za-z0-9_-]+$/).test(v))")
     environment=environment.replace('`${s.studentId}_${s.examId}`','JSON.stringify([s.studentId,s.examId])')
     environment=environment.replace("if(typeof v==='string'&&/[<>]/.test(v))", "if(typeof v==='string'&&/[<>]/.test(v)&&!((depth===4&&/^快照\\.data\\.scores\\.\\d+\\.aiComment$/.test(p))||(depth===5&&/^快照\\.localSync\\.(pending|inFlight)\\.scores\\.[^.]+\\.aiComment$/.test(p))||(depth===3&&/^快照\\.sharedTeacherBaseline\\.\\d+\\.aiComment$/.test(p))))")

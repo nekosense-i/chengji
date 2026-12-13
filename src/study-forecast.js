@@ -102,7 +102,7 @@
         }
         return pairs;
     }
-    async function run(background){
+    async function run(background, review=false){
         const {data}=this.store.state, auth=window.__gakutenAuth.getAuth();
         if(!auth)return;
         const cloud=!window.gk2ReleaseTest&&(auth.cloudAdmin||auth.sharedDirectory);
@@ -111,15 +111,15 @@
         const sameAccount=()=>JSON.stringify(window.__gakutenAuth.getAuth())===stamp;
         const people=data.students.filter(s=>this._studentMatchesFocusForExam(s,null,background?{}:undefined)&&s.teachingCategory!=='study-abroad');
         let d,body;
-        if(!background){
+        if(!background && !review){
             d=document.createElement('dialog');
             d.className='gk2-drill study-forecast';
-            d.innerHTML='<header><h3>下次考试预估</h3><button type="button">关闭</button></header><div class="gk2-drill-body">正在核对同卷型实考和学习记录…</div>';
+            d.innerHTML='<header><h3>下次考试系统估分</h3><button type="button">关闭</button></header><div class="gk2-drill-body">正在核对同卷型实考和学习记录…</div>';
             d.querySelector('button').onclick=()=>d.close();
             d.onclose=()=>d.remove();document.body.append(d);d.showModal();
             body=d.lastElementChild;
         }
-        if(!people.length){if(body)body.textContent='当前范围没有可用的在班学生，请先选择教学班。';return}
+        if(!people.length){if(review)return {pairs:[],note:'当前范围没有可用的在班学生。'};if(body)body.textContent='当前范围没有可用的在班学生，请先选择教学班。';return}
         const exams=data.exams.filter(e=>e.date&&e.date<=today&&e.maxTotal>0&&!e.assessmentRule?.kind?.startsWith('jlpt')&&!/JLPT/i.test(e.name)).sort((a,b)=>a.date.localeCompare(b.date));
         const rows=people.map(s=>{
             const valid=[];
@@ -169,7 +169,7 @@
                 ready=true;
                 note='Gakupo 已关联 '+people.filter(s=>Object.hasOwn(records,s.id)).length+' / '+people.length+' 人。';
             }catch(error){
-                if(background)throw error;
+                if(background||review)throw error;
                 note='云端读取失败，本次未自动保存。'+error.message;
             }
         }
@@ -177,6 +177,7 @@
         const manual=new Set(snapshots.filter(p=>p.manual!==false).map(p=>p.key));
         const legacy=ready?local.filter(p=>Object.hasOwn(records,p.id)&&!manual.has(p.key)):[];
         const pairs=match(rows,snapshots.concat(legacy)),pending=[],plans=[];
+        if(review)return {pairs,note:note+localWarning};
         for(const row of rows){
             const {s,latest,history}=row;
             if(!latest)continue;
@@ -256,6 +257,7 @@
             event.target.disabled=true;event.target.textContent='已冻结 · '+today;
         };
     }
+    UI.prototype.readStudyForecastReview=function(){return run.call(this,false,true)};
     UI.prototype.openStudyForecast=function(){return run.call(this,false)};
     let timer,busy=false;
     function schedule(){
