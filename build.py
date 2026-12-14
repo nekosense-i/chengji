@@ -23,6 +23,42 @@ def teacher_tools(core, features):
                 '</strong><span class="auto-calc-badge" tabindex="0" role="button" data-tt-state="全部">共 ${students.length} 人')
     core = once(core, '<span class="gk2-target-status-label">',
                 '<span style="color:${statusColor};background:${bgColor}" class="gk2-target-status-label">')
+    # Clipboard row positions must match the roster, including blank scores.
+    core = once(core, r"raw.split(/\r\n|\n|\r/).filter(r => r.length > 0)",
+                r"raw.replace(/(?:\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/)")
+    core = once(core, "if (rows.length === 1 && maxCols === 1) {",
+                """if (!rows.length) return;
+                            if (!headerMap && rows.length === 1 && maxCols === 1) {""")
+    core = once(core, "let targetCellIndex = startTd.cellIndex + c;",
+                "let targetCellIndex = headerMap ? -9999 : startTd.cellIndex + c;")
+    core = once(core, "const tci = startTd.cellIndex + c;",
+                "const tci = headerMap ? -1 : startTd.cellIndex + c;")
+    core = once(core, "if (pi.dataset.entryKind !== 'count' || !String(pi.value || '').trim()) return false;",
+                "if (!pi.dataset.sid || Number(pi.dataset.targetCell) < 0 || pi.dataset.entryKind !== 'count' || !pi.value.trim() || isAbsentToken(pi.value)) return false;")
+    core = once(core, "detailInputs.every(pi => pi.dataset.scoreAbsentToken === '1')",
+                "detailInputs.every(pi => isAbsentToken(pi.value))")
+    core = once(core, "this.toggleExamAbsent(statusDot.dataset.sid, statusDot.dataset.eid || eid, true);",
+                "// Apply absences after scores because marking absent rebuilds the table.")
+    core = once(core, """                                cleanup();
+                            };
+
+                            const onCancel""", """                                for (const index of absentRows) {
+                                    const dot = allRows[index].querySelector('.score-status-dot');
+                                    this.toggleExamAbsent(dot.dataset.sid, eid, true);
+                                }
+                                cleanup();
+                            };
+
+                            const onCancel""")
+    core = once(core, "previewBody.addEventListener('input', (ev) => {", "const onPreviewInput = (ev) => {")
+    core = once(core, """                            });
+
+                            // undo last change""", """                            };
+                            previewBody.addEventListener('input', onPreviewInput);
+
+                            // undo last change""")
+    core = once(core, "undoBtn.removeEventListener('click', undoLast);",
+                "undoBtn.removeEventListener('click', undoLast); previewBody.removeEventListener('input', onPreviewInput);")
     # Filtered-out rows must never receive pasted values or bulk edits.
     for name in ('allRows', 'rows'):
         core = once(core, f"const {name} = Array.from(tbody.querySelectorAll('tr'));",
@@ -35,7 +71,9 @@ def teacher_tools(core, features):
     core = once(core, 'studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},',
                 'classAtExam:Utils.getClassForExam, studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},')
     features = once(features, 'class="gk2-entry-status-chip ${modifier}"',
-                    'class="gk2-entry-status-chip ${modifier}" role="button" tabindex="0" data-tt-state="${state}"')
+                    'class="gk2-entry-status-chip ${modifier}" role="button" tabindex="0" data-tt-state="${state}" aria-pressed="${group.dataset.ttFilter===state}"')
+    features = once(features, 'window.gk2EntryAbsences?.reveal(row);',
+                    'gk2TeacherTools.revealSearchMatch(row);window.gk2EntryAbsences?.reveal(row);')
     features = once(features, 'G.drill(x.title,x.rows,exam,x.text);',
                     'if(jlptRule||x.title.includes("班级表现")) G.drill(x.title,x.rows,exam,x.text);else gk2TeacherTools.insight(x,exam);')
     features = once(features, 'const groups={};valid.forEach',

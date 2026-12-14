@@ -74,7 +74,13 @@
         const record = window.app?.store?.getScore(input.dataset.sid, input.dataset.eid);
         return copy(record);
     };
-    const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    // Local save stamps the record after the paste callback. Compare the actual score fields.
+    const scoreContent = record => {
+        if (!record) return null;
+        const { _ts, _fieldTs, ...content } = record;
+        return JSON.stringify(content);
+    };
+    const same = (left, right) => scoreContent(left) === scoreContent(right);
 
     const showEntryUndo = (ui, changes, focusInput) => {
         const applied = changes.map(change => ({ ...change, after: entrySnapshot(change.input) })).filter(change => !same(change.before, change.after));
@@ -103,14 +109,11 @@
                     if (change.before) store.state.data.scores[index] = copy(change.before);
                     else store.state.data.scores.splice(index, 1);
                 } else if (change.before) store.state.data.scores.push(copy(change.before));
-                const record = change.before;
-                const field = change.input.dataset.field;
-                change.input.value = change.input.dataset.type === 'estimated' ? String(record?.estimatedTotal ?? '') : String(record?.details?.[field] ?? '');
             });
             store.rebuildScoreIndex();
             store.markAsUnsaved();
-            const disconnected = safe.some(change => !change.input.isConnected);
-            if (disconnected && safe[0]) ui.renderExamTables(safe[0].input.dataset.eid);
+            // Restore every column, mode-specific counts, totals and class statistics together.
+            ui.renderExamTables(safe[0].input.dataset.eid);
             button.remove();
             const restoredFocus = focusInput?.isConnected ? focusInput : safe[0] && Array.from(document.querySelectorAll('#view-exams .score-input')).find(input => input.dataset.sid === safe[0].input.dataset.sid && input.dataset.eid === safe[0].input.dataset.eid && input.dataset.field === safe[0].input.dataset.field);
             if (restoredFocus?.isConnected) restoredFocus.focus();
@@ -176,6 +179,7 @@
             if (name && window.app?.store?.state?.data?.students?.filter(student => student.name === name && student.rosterMembership?.archivedAt == null).length > 1) duplicates.add(name);
         });
         const overwriteCount = inputs.filter(input => {
+            if (!input.value.trim() || Number(input.dataset.targetCell) < 0) return false;
             const record = window.app?.store?.getScore(input.dataset.sid, input.dataset.eid);
             const field = input.dataset.field;
             return input.dataset.type === 'estimated' ? record?.estimatedTotal != null && Number(record.estimatedTotal) !== 0 : record?.details?.[field] != null && record.details[field] !== '';

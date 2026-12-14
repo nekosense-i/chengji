@@ -173,6 +173,7 @@
   function applyFilter(g, value, id) {
     const e = exam();
     g.open = true;
+    g.dataset.ttFilter = value;
     let first;
     for (const row of rowsInGroup(g)) {
       const sid = row.dataset.gk2EntryStudent;
@@ -194,6 +195,10 @@
       );
       if (input && value !== '全部') input.focus({ preventScroll: true });
     }
+  }
+  function revealSearchMatch(row) {
+    const group = row.closest('details.gk2-entry-class-group');
+    if (group && row.classList.contains('tt-hide')) applyFilter(group, '全部');
   }
   function locate(id) {
     dialog.close();
@@ -896,7 +901,7 @@
       reports();
     }
   });
-  window.gk2TeacherTools = { action, insight, dashboard, sync, mount };
+  window.gk2TeacherTools = { action, insight, dashboard, sync, mount, revealSearchMatch };
   document.addEventListener('input', (ev) => {
     if (ev.target.matches('#view-exams input.score-input')) {
       clearTimeout(window.gk2ToolsTimer);

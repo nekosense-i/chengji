@@ -21,7 +21,7 @@ const web = http.createServer((req, res) => {
 (async () => {
     await new Promise(r => web.listen(0, '127.0.0.1', r));
     const origin = 'http://127.0.0.1:' + web.address().port;
-    const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+    const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE, headless: true });
     try {
         async function open() {
             const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' });
@@ -56,6 +56,53 @@ const web = http.createServer((req, res) => {
             await page.mouse.move(800, 700);
         }
 
+        if (process.env.ENTRY_PASTE_ONLY) {
+            const paste = text => field('A').evaluate((input, text) => {
+                const data = new DataTransfer();
+                data.setData('text', text);
+                input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
+            }, text);
+            const confirm = () => page.locator('#paste-preview-confirm').click({ timeout: 3000 });
+            const preview = page.locator('#paste-preview-body .preview-input');
+            const ids = await field('A').evaluate(input => [...input.closest('tbody').rows].slice(0,3).map(row => row.dataset.gk2EntryStudent));
+            await paste('3\r\n\r\n5\r\n');
+            assert.deepEqual(await preview.evaluateAll(nodes => nodes.map(n => n.value)), ['3', '', '5']);
+            await confirm();
+            assert.deepEqual(await page.evaluate(ids => ids.map(id => app.store.getScore(id,'fixture-exam')?.details.A ?? null), ids), [4.5,null,7.5]);
+            await paste('B\n17');
+            await confirm();
+            assert.deepEqual((await record()).details, { A: 4.5, B: 17 });
+            await choose('wrong');
+            await paste('4\t35');
+            await confirm();
+            await page.locator('#gk2-entry-local-undo').click({ timeout: 3000 });
+            assert.deepEqual((await record()).details, { A: 4.5, B: 17 });
+            assert.equal(await field('A').inputValue(), '17');
+            assert.equal(await field('B').inputValue(), '17');
+            await paste('缺考\t缺考');
+            await preview.first().fill('0');
+            await preview.last().fill('12');
+            await confirm();
+            assert.deepEqual((await record()).details, { A: 30, B: 12 });
+            await edit('B', '13');
+            await page.locator('#gk2-entry-local-undo').click({ timeout: 3000 });
+            assert.equal((await record()).details.B, 13);
+            await paste('缺考\t缺考');
+            await confirm();
+            assert.equal((await record()).examAbsent, true);
+            const chip = page.locator('[data-tt-state="未录入"]').first();
+            await chip.click();
+            await page.evaluate(() => gk2.entryProgress());
+            assert.equal(await chip.getAttribute('aria-pressed'), 'true');
+            assert.equal(await field('A').isVisible(), false);
+            await page.evaluate(() => app.ui.searchStudentInExams('虚构学生1'));
+            assert.equal(await field('A').isVisible(), true);
+            assert.equal(await chip.getAttribute('aria-pressed'), 'false');
+            console.log('PASS filter survives a progress refresh and search reveals a hidden absent student.');
+            console.log('PASS paste alignment, header mapping, wrong-count undo, edited and confirmed absences.');
+            assert.deepEqual(errors, []);
+            return;
+        }
         if (!process.env.ENTRY_UI_ONLY) {
         await field('A').fill('5');
         assert.equal((await record()).details.A, 7.5);
