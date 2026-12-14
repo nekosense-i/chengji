@@ -23,6 +23,22 @@ def teacher_tools(core, features):
                 '</strong><span class="auto-calc-badge" tabindex="0" role="button" data-tt-state="全部">共 ${students.length} 人')
     core = once(core, '<span class="gk2-target-status-label">',
                 '<span style="color:${statusColor};background:${bgColor}" class="gk2-target-status-label">')
+    core = once(core, '${safeStudentName}${transferMark}</td>',
+                '${safeStudentName}${transferMark}<small class="p-mobile">${safeStudentCampus} · ${safeStudentAdminClass}</small></td>')
+    core = once(core, '<table class="gk2-entry-score-table" style="min-width:',
+                '<table class="gk2-entry-score-table" style="--entry-width:calc(${250 + exam.types.reduce((sum,t)=>sum+(t.name.length>3?104:88),0)}px + var(--entry-extra,0px));min-width:')
+    core = once(core, '<th><div class="gk2-entry-type-header">',
+                '<th style="--detail-width:${t.name.length>3?104:88}px"><div class="gk2-entry-type-header">')
+    core = once(core, '<td class="score-cell${countMode ?', '<td style="--detail-width:${t.name.length>3?104:88}px" class="score-cell${countMode ?')
+    features = once(features, "boxBtn.className='gk2-link';boxBtn.textContent='箱线图';",
+                    "boxBtn.className='gk2-link p-chart';boxBtn.textContent='切换为箱线图';")
+    features = once(features, "boxBtn.textContent=box?'均分图':'箱线图';",
+                    "boxBtn.textContent=box?'切换为均分图':'切换为箱线图';")
+    features = features.replace("s.delta==null?'暂无可比历史':`${s.delta>0?", "s.delta==null?'暂无可比历史':Math.abs(s.delta)<.05?'与上次持平':`${s.delta>0?")
+    core = once(core, '<span class="gk2-entry-type-heading">${Utils.escapeHTML(typeSummary)}</span><button class="secondary btn--tiny gk2-entry-type-quickfill"',
+                '<span class="gk2-entry-type-heading" title="${Utils.escapeHTML(typeSummary)}"><span>${Utils.escapeHTML(t.name)}</span><small>${Utils.escapeHTML(typeSummary.slice(t.name.length+1))}</small></span><button title="${Utils.escapeHTML(t.name)} · 快速填充${quickFillLabel}" aria-label="${Utils.escapeHTML(t.name)} · 快速填充${quickFillLabel}" class="secondary btn--tiny gk2-entry-type-quickfill"')
+    core = once(core, '})">快速填充${quickFillLabel}',
+                '})"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 8v12m-5-5 5 5 5-5"/></svg>')
     # Clipboard row positions must match the roster, including blank scores.
     core = once(core, r"raw.split(/\r\n|\n|\r/).filter(r => r.length > 0)",
                 r"raw.replace(/(?:\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/)")

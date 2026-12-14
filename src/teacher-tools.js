@@ -87,9 +87,74 @@
     return [c.campus, c.teachingClass].filter(Boolean).join(' · ');
   };
   const focus = () => store().state.globalFocus;
+  const view = $('#view-exams');
+  const shortcut = document.createElement('button');
+  shortcut.id = 'p-check';
+  shortcut.type = 'button';
+  shortcut.dataset.tt = 'check';
+  shortcut.title = '录入检查';
+  shortcut.hidden = true;
+  $('.tt-check', bar).insertAdjacentHTML('afterend', btn('targets', '显示教师目标分'));
+  $('[data-tt="targets"]', bar).id = 'p-target';
+  const narrow = matchMedia('(max-width:700px)');
+  function placeShortcut() {
+    const anchor = narrow.matches ? $('.gk2-current-exam-wrap') : $('#gk2-header-context');
+    if (!anchor) return;
+    if (narrow.matches) {
+      if (shortcut.parentElement !== anchor) anchor.append(shortcut);
+    } else if (shortcut.nextElementSibling !== anchor) anchor.before(shortcut);
+  }
+  narrow.addEventListener('change', placeShortcut);
+  const missingStudents = e => roster(e).filter(s => !['已录入','有效零分','缺考'].includes(status(s,e)));
+  const strip = document.createElement('div');
+  strip.id = 'p-strip';
+  let sequence = null;
+  function stopSequence() {
+    if (!sequence) return;
+    const group = sequence.group;
+    sequence = null;
+    view.classList.remove('p-seq');
+    strip.remove();
+    shortcut.hidden = false;
+    group.classList.remove('p-current');
+    if (group.isConnected) applyFilter(group,'全部');
+  }
+  function nextEntry() {
+    const e = exam();
+    if (!e || gk2.page !== 'exams') return;
+    const available = missingStudents(e).map(s => s.id);
+    const ids = sequence?.ids || available;
+    const start = sequence ? ids.indexOf(sequence.student) + 1 : 0;
+    const student = ids.slice(start).concat(ids.slice(0,start)).find(id => available.includes(id));
+    stopSequence();
+    if (!student) return sync();
+    const card = document.getElementById('e-card-' + e.id);
+    const row = card && rowsInGroup(card).find(r => r.dataset.gk2EntryStudent === student);
+    if (!row) return locate(student);
+    const group = row.closest('.gk2-entry-class-group');
+    sequence = { ids, student, group, scope: contextStamp() };
+    strip.innerHTML = '<b>连续补录</b><progress max="'+ids.length+'"></progress><span aria-live="polite"></span>'+
+      btn('stopEntry','退出')+btn('nextEntry','下一位 →','p-primary');
+    group.before(strip);
+    group.classList.add('p-current');
+    view.classList.add('p-seq');
+    applyFilter(group,'定位',student);
+    sync();
+    document.activeElement.closest('.score-cell')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    strip.scrollIntoView({block:'nearest'});
+  }
+  view.addEventListener('focusin', event => {
+    if (!event.target.matches('.score-input')) return;
+    const cell = event.target.closest('td');
+    const shell = cell.closest('.gk2-sticky-table-shell') || cell.closest('table');
+    for (const head of $$('thead', shell)) head.rows[0]?.cells[cell.cellIndex]?.classList.add('p-col');
+  });
+  view.addEventListener('focusout', () => $$('.p-col',view).forEach(el=>el.classList.remove('p-col')));
   function sync() {
     if (!window.app?.ui || !window.gk2Policy?.auth()) return;
     let e = exam();
+    if (sequence && (gk2.page !== 'exams' || sequence.scope !== contextStamp() || !sequence.group.isConnected)) stopSequence();
+    shortcut.hidden = !e || !!sequence;
     if (!e) {
       bar.parentElement?.classList.remove('tt-pending');
       $('.tt-check', bar).textContent = '录入检查';
@@ -104,7 +169,20 @@
     const jlpt = !!gk2JLPT.ruleForExam(e);
     for (const action of ['focus', 'forecast', 'reports'])
       bar.querySelector('[data-tt="' + action + '"]').hidden = jlpt;
-    const n = roster(e).filter((s) => !['已录入', '有效零分', '缺考'].includes(status(s, e))).length;
+    const missing = missingStudents(e), n = missing.length;
+    $('#tt-menu summary')?.setAttribute('data-count', n);
+    if (gk2.page === 'exams') {
+      placeShortcut();
+      shortcut.textContent = n ? '待补录 ' + n + ' 人' : '录入检查 ✓';
+      if (sequence) {
+        const count = sequence.ids.length;
+        const remaining = new Set(missing.map(s => s.id));
+        const completed = sequence.ids.filter(id => !remaining.has(id)).length;
+        $('progress', strip).value = completed;
+        $('span', strip).textContent = '已完成 ' + completed + ' / ' + count;
+        $('[data-tt="nextEntry"]', strip).textContent = completed === count ? '完成' : '下一位 →';
+      }
+    }
     bar.parentElement?.classList.toggle('tt-pending', n > 0);
     $('.tt-check', bar).textContent = '录入检查' + (n ? ' · ' + n : ' ✓');
   }
@@ -197,10 +275,12 @@
     }
   }
   function revealSearchMatch(row) {
+    if (sequence) stopSequence();
     const group = row.closest('details.gk2-entry-class-group');
     if (group && row.classList.contains('tt-hide')) applyFilter(group, '全部');
   }
   function locate(id) {
+    stopSequence();
     dialog.close();
     if (gk2.page !== 'exams') gk2.navigate('exams');
     let attempts = 0;
@@ -218,7 +298,7 @@
   function check() {
     const e = exam(),
       list = roster(e),
-      issues = [];
+      issues = [], reminders = [];
     let complete = 0,
       absent = 0,
       pending = 0;
@@ -252,11 +332,11 @@
       )
         msg.push('合计与总分不符');
       if (msg.length)
-        issues.push([
+        (valid(r,e) ? reminders : issues).push([
           name(s),
           esc(classLabel(s, e)),
           esc(msg.join(' · ')),
-          btn('locate:' + s.id, valid(r, e) ? '核对' : '去补录', 'tt-link'),
+          btn('locate:' + s.id, valid(r, e) ? '核对' : '去补录', valid(r, e) ? 'tt-link p-check' : 'tt-link'),
         ]);
     }
     modal(
@@ -269,8 +349,9 @@
           ['待补录', pending],
         ]) +
         note('完整录入包含有效零分。未设目标仅作提示，不影响实考统计。') +
-        (issues.length ? table(['姓名', '班级', '待处理事项', '操作'], issues) : empty('本次成绩已录入完整。')),
-      btn('analysis', '查看分析', 'tt-primary'),
+        (issues.length ? '<h3>待补录 · '+issues.length+'</h3>'+table(['姓名','班级','缺失项目','操作'], issues) : empty('本次成绩已录入完整。'))+
+        (reminders.length ? '<h3>建议核对 · '+reminders.length+'</h3>'+table(['姓名','班级','提示','操作'],reminders) : ''),
+      btn('analysis', '查看分析')+(pending?'<button class="tt-btn tt-primary" id="p-start" data-tt="startEntry">连续补录 · '+pending+' 人 →</button>':''),
     );
   }
   function metrics(items) {
@@ -755,7 +836,24 @@
       case 'all':
         applyFilter(el.closest('details'), '全部');
         break;
+      case 'targets':
+        el.textContent = view.classList.toggle('p-target') ? '收起教师目标分' : '显示教师目标分';
+        window.dispatchEvent(new Event('resize'));
+        break;
+      case 'startEntry':
+        dialog.close();
+        if (gk2.page !== 'exams') gk2.navigate('exams');
+        requestAnimationFrame(nextEntry);
+        break;
+      case 'nextEntry':
+        nextEntry();
+        break;
+      case 'stopEntry':
+        stopSequence();
+        sync();
+        break;
       case 'check':
+        stopSequence();
         check();
         break;
       case 'locate':
@@ -883,6 +981,7 @@
       ev.preventDefault();
       ev.stopImmediatePropagation();
       if (bar.contains(b)) gk2Disclosure.setMenu(bar.closest('details'), false);
+      if (sequence && b.dataset.ttState) return;
       if (b.dataset.ttState)
         applyFilter(b.closest('details'), b.getAttribute('aria-pressed') === 'true' ? '全部' : b.dataset.ttState);
       else action(b.dataset.tt, b);
