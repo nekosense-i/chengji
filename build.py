@@ -99,8 +99,10 @@ def teacher_tools(core, features):
                     'G.page=page;document.body.dataset.gk2Page=page;queueMicrotask(()=>gk2TeacherTools.sync());')
     start = features.index(",remove=makeEntryIconAction('gk2-entry-delete-exam'")
     end = features.index('group.append(create,remove,search);', start) + len('group.append(create,remove,search);')
-    features = features[:start] + """,upload=makeEntryIconAction('tt-upload','导入成绩','upload','is-import',()=>gk2TeacherTools.action('import'));group.append(create,upload,search);""" + features[end:]
-    features = once(features, "$('#gk2-entry-delete-exam').disabled=!selected;", "$('#tt-upload').disabled=!selected;")
+    features = features[:start] + ";group.append(create,search);" + features[end:]
+    features = once(features, "$('#gk2-entry-delete-exam').disabled=!selected;", "")
+    features = once(features, "$('#gk2-entry-quick-actions')?.append(more.root);",
+                    "$('#tt-menu').after(more.root);")
     features = once(features, 'more.body.append(format);', """more.body.append(format);
     more.body.append(button('清空指定班级成绩…',()=>gk2TeacherTools.action('clear')),button('删除本场考试…',()=>ui.deleteExam(gk2.entryExamId)));""")
     features = once(features, 'assistantActions.append(scope,assistantToggle);',
@@ -974,6 +976,8 @@ def build(destination):
    analysis.querySelector('[data-type="target"]').after(estimate);''', 1)
     core=core_fixes(core)
     core, features = teacher_tools(core, features)
+    styles = styles.replace('#gk2-entry-quick-actions #gk2-exam-operations',
+                            '#gk2-header-assistant-actions #gk2-exam-operations')
     styles += '\n' + (ROOT / 'src/teacher-tools.css').read_text()
 
     environment=environment.replace("function id(v,p,map){if(!text(v)||! /^[A-Za-z0-9_-]+$/.test(v))", "function id(v,p,map){if(!text(v)||!(map===students?/^(?:gakupo:)?[A-Za-z0-9_-]+$/:/^[A-Za-z0-9_-]+$/).test(v))")

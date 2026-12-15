@@ -41,7 +41,7 @@
 }
 #tt-menu > summary:focus-visible { outline: 2px solid #ce7998; }
 
-/* Keep create and import consistent across exam entry and student rosters. */
+/* Keep create consistent across exam entry and student rosters. */
 .gk2-navigation .gk2-topbar :is(#gk2-entry-new-exam, #gk2-roster-add).is-create {
   --gk2-action-ring: #52b4ae;
   background: #e4f6f5 !important;
@@ -52,17 +52,6 @@
   background: #d3eeed !important;
   border-color: #9ad1ce !important;
   color: #1f6865 !important;
-}
-.gk2-navigation #gk2-entry-quick-actions #tt-upload {
-  --gk2-action-ring: #fb923c;
-  background: #fff1e5 !important;
-  border: 1px solid #f0d4b8 !important;
-  color: #a86428 !important;
-}
-.gk2-navigation #gk2-entry-quick-actions #tt-upload:hover {
-  background: #ffe6ce !important;
-  border-color: #e9c39a !important;
-  color: #8d4e1d !important;
 }
 #tt-menu.tt-pending > summary::after {
   content: '';
@@ -633,3 +622,13 @@ body[data-gk2-page=exams] .gk2-topbar #p-check:not([hidden]){font-size:12px;padd
 #view-exams.p-seq .p-current summary [data-tt-state]{pointer-events:none}
 #view-exams .gk2-entry-type-heading small{min-width:0;overflow:hidden;text-overflow:ellipsis;max-width:64px}
 @media(max-width:1150px){#view-exams .gk2-entry-type-heading small{max-width:36px}}
+
+/* Keep the search-to-tools gap equal to the quick-action gap. */
+@media (min-width: 1151px) {
+  body.gk2-navigation[data-gk2-page="exams"] #gk2-header-assistant-actions:has(#gk2-exam-operations:not([hidden])) {
+    margin-left: -4px;
+  }
+}
+@media (max-width: 700px) {
+  body.gk2-navigation[data-gk2-page="exams"] #gk2-header-assistant-actions { margin-left: 0 !important; }
+}

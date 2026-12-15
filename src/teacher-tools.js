@@ -825,7 +825,7 @@
       return;
     }
     if (e && gk2JLPT.ruleForExam(e) && ['reports', 'focus', 'forecast'].includes(a)) return;
-    if (!e && ['check', 'focus', 'forecast', 'reports', 'clear', 'import'].includes(a)) {
+    if (!e && ['check', 'focus', 'forecast', 'reports', 'clear'].includes(a)) {
       modal('暂无考试', note('请先选择或新建考试。'), btn('close', '知道了'), true);
       return;
     }
@@ -924,24 +924,6 @@
         );
         break;
       }
-      case 'import':
-        modal(
-          '导入成绩',
-          note('选择导入到当前考试，或新建、合并考试。') +
-            btn('upload', '更新当前考试', 'tt-primary') +
-            btn('merge', '新建 / 合并考试'),
-          '',
-          true,
-        );
-        break;
-      case 'upload':
-        dialog.close();
-        document.getElementById('file-import-exam-' + e.id).click();
-        break;
-      case 'merge':
-        dialog.close();
-        app.ui.openImportExamModal();
-        break;
       case 'clear': {
         const groups = $$('.gk2-entry-class-group', document.getElementById('e-card-' + e.id));
         modal(
