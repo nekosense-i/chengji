@@ -37,8 +37,16 @@ def teacher_tools(core, features):
     features = features.replace("s.delta==null?'暂无可比历史':`${s.delta>0?", "s.delta==null?'暂无可比历史':Math.abs(s.delta)<.05?'与上次持平':`${s.delta>0?")
     core = once(core, '<span class="gk2-entry-type-heading">${Utils.escapeHTML(typeSummary)}</span><button class="secondary btn--tiny gk2-entry-type-quickfill"',
                 '<span class="gk2-entry-type-heading" title="${Utils.escapeHTML(typeSummary)}"><span>${Utils.escapeHTML(t.name)}</span><small>${Utils.escapeHTML(typeSummary.slice(t.name.length+1))}</small></span><button title="${Utils.escapeHTML(t.name)} · 快速填充${quickFillLabel}" aria-label="${Utils.escapeHTML(t.name)} · 快速填充${quickFillLabel}" class="secondary btn--tiny gk2-entry-type-quickfill"')
-    core = once(core, '})">快速填充${quickFillLabel}',
-                '})"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 8v12m-5-5 5 5 5-5"/></svg>')
+    core = once(core, '})">快速填充${quickFillLabel}</button></div></th>',
+                """})"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M12 8v12m-5-5 5 5 5-5"/></svg></button></div>${countMode ? `<span class="gk2-count-labels"><span>${this._getExamEntryMode(exam) === 'wrong' ? '答错题数' : '答对题数'}</span><span>折算分</span></span>` : ''}</th>""")
+    # The column heading supplies the score unit. Keep it in accessible labels.
+    core = once(core, 'this._formatCountEntryScorePreview(previewScore)', 'Number(previewScore).toFixed(1)')
+    core = once(core, 'output.textContent = this._formatCountEntryScorePreview(target);', 'output.textContent = Number(target).toFixed(1);')
+    core = once(core, """                    const unit = document.createElement('span');
+                    unit.className = 'gk2-count-score-unit';
+                    unit.textContent = '分';
+                    unit.setAttribute('aria-hidden', 'true');
+                    fragment.appendChild(unit);""", '')
     # Clipboard row positions must match the roster, including blank scores.
     core = once(core, r"raw.split(/\r\n|\n|\r/).filter(r => r.length > 0)",
                 r"raw.replace(/(?:\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/)")
@@ -605,7 +613,7 @@ def build(destination):
         ('window.app.ui.saveCorrectCount', 'window.app.ui.saveEntryCount'),
         ('if (isCount) this.saveCorrectCount(', 'if (isCount) this.saveEntryCount('),
         ('${t.name} 正确题数（共', '${t.name} ${this._getCountEntryLabel(exam)}（共'),
-        ("? '保留原分' : '题数') : ''}", "? '保留原分' : (this._getExamEntryMode(exam) === 'wrong' ? '错题' : '题数')) : ''}"),
+        ("? '保留原分' : '题数') : ''}", "? '保留原分' : '') : ''}"),
         ('data-entry-kind="${entryKind}" data-field=', 'data-entry-kind="${entryKind}" data-count-mode="${this._getExamEntryMode(exam)}" data-field='),
         ('this._getCountEntryScorePreview(inputValue, t.max, t.questionCount)', 'this._getCountEntryScorePreview(inputValue, t.max, t.questionCount, this._getExamEntryMode(exam))'),
         ('this._getCountEntryScorePreview(input.value, input.dataset.scoreMax, input.dataset.questionCount)', 'this._getCountEntryScorePreview(input.value, input.dataset.scoreMax, input.dataset.questionCount, input.dataset.countMode)'),

@@ -183,3 +183,51 @@
         padding-left: 0;
     }
 }
+
+/* Align the count input and read-only score with their column labels. */
+#view-exams .gk2-count-labels,
+body.gk2-navigation #view-exams .gk2-count-entry-cell .gk2-count-entry-control {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 136px);
+    min-width: 0;
+    margin-inline: auto;
+}
+#view-exams .gk2-count-labels {
+    margin-top: 4px;
+    font-size: 12px;
+    line-height: 1.4;
+    font-weight: 500;
+    text-align: center;
+    color: #586c84;
+    white-space: nowrap;
+}
+body.gk2-navigation #view-exams .gk2-count-entry-cell .gk2-count-entry-control {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+body.gk2-navigation #view-exams tr[data-gk2-entry-student] .gk2-count-entry-control > .score-input:not(:disabled):not(:focus) {
+    border: 1px solid #d6e0ed !important;
+    background: #fbfcfe !important;
+}
+body.gk2-navigation #view-exams tr[data-gk2-entry-student] .gk2-count-entry-control > .score-input:focus {
+    border: 2px solid #4684d5 !important;
+    box-shadow: none !important;
+}
+#view-exams .gk2-count-entry-cell .gk2-count-entry-control .gk2-count-score-preview {
+    border: 0;
+    background: transparent !important;
+    color: #426891;
+    font-size: 15px;
+    font-weight: 500;
+}
+#view-exams .gk2-count-entry-cell .gk2-count-entry-control .gk2-count-score-preview.is-empty {
+    background: transparent !important;
+    color: #a8b6c9;
+}
+@media (max-width: 1150px) {
+    #view-exams .gk2-count-labels { font-size: 11px; }
+    #view-exams .gk2-count-entry-cell .gk2-count-entry-control .gk2-count-score-preview { font-size: 13px; }
+}
