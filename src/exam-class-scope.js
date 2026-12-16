@@ -124,10 +124,24 @@
         const original = UI.prototype[method];
         UI.prototype[method] = function (exam) {
             const auth = this._getAuth();
-            if (!auth?.sharedDirectory || !exam?.teacherParticipants) return original.call(this,exam);
-            return this.store.state.data.students.filter(student=>sharedExamStudent(student,exam,auth));
+            const rows = auth?.sharedDirectory && exam?.teacherParticipants
+                ? this.store.state.data.students.filter(student=>sharedExamStudent(student,exam,auth))
+                : original.call(this,exam);
+            // Keep completed work accessible in earlier exams, without adding blank rows.
+            return rows.filter(student=>student.leaveStatus!=='long' || this.store.getScore(student.id,exam.id));
         };
     }
+    // Exams without a frozen roster use the existing per-student exclusions.
+    UI.prototype.excludeLeaveStudents = function(exam) {
+        if (exam.sharedParticipants) return;
+        for (const student of this.store.state.data.students) {
+            if (student.leaveStatus!=='long' || student.rosterMembership?.archivedAt!=null ||
+                !Utils.canReadStudent(student,exam)) continue;
+            const membership=student.rosterMembership ??= {version:1,archivedAt:null,includedExamIds:[],excludedExamIds:[]};
+            membership.excludedExamIds.push(exam.id);
+            student._ts=Math.max(Date.now(),(student._ts || 0)+1);
+        }
+    };
     const policy = window.gk2Statistics;
     window.gk2Statistics = Object.freeze({
         ...policy,

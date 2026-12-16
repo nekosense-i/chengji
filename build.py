@@ -506,6 +506,8 @@ def build(destination):
                     if (auth?.sharedDirectory && this.cur === 'students') {
                         window.gk2TeacherAccounts.renderClasses(document.getElementById('sb-cls-panel'),auth,true);
                     }''',1)
+    core = core.replace("""<td><button class="secondary btn--danger-outline" onclick="window.app.ui.delStu('""",
+                        """<td style="white-space:nowrap"><button class="secondary btn--inline-sm" onclick="window.app.ui.toggleStudentLeave('${s.id}')">${s.leaveStatus==='long'?'长期请假 · 恢复返校':'长期请假'}</button> <button class="secondary btn--danger-outline" onclick="window.app.ui.delStu('""",1)
     roster_start = core.index('                renderStudents()')
     roster_end = core.index('                    let html =',roster_start)
     roster = core[roster_start:roster_end]
@@ -728,6 +730,7 @@ def build(destination):
         '                        try { participants = this.sharedExamParticipants?.(g,classScope); }\n'
         '                        catch (error) { return Utils.msg(error.message,"error"); }\n'
         '                        this.store.state.data.exams.push({ id: newId, _ts: Date.now(), name: n, date: d, maxTotal: max, types: qs, grade: g, campuses: selectedCampuses, classScope, entryMode, ...(participants ? {sharedParticipants:participants} : {}), ...(assessmentRule ? { assessmentRule: JSON.parse(JSON.stringify(assessmentRule)) } : {}) });\n'
+        '                        this.excludeLeaveStudents(this.store.state.data.exams.at(-1));\n'
         '                        this.store.markAsUnsaved();\n'
         '                        document.getElementById("modal-exam").close();\n'
         '                        this.refresh();\n'

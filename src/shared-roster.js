@@ -106,7 +106,7 @@
         if (!student) throw Error('该学生已不在共享名单。');
         if (command.kind === 'archive') return [change(studentPath(student),student,undefined)];
         if (command.kind !== 'edit') throw Error('不支持的名单操作。');
-        assertField(command.field,profileFields);
+        assertField(command.field,[...profileFields,'leaveStatus']);
         const next = { ...student, [command.field]:command.value };
         if (student[command.field] === command.value) return [];
         if (scopeKey(next) === scopeKey(student)) {
@@ -128,7 +128,7 @@
             const profile = Object.fromEntries(profileFields.map(field=>[field,record[field] ?? '']));
             const history = structuredClone(previous?.classHistory || []);
             const oldMembership = previous?.rosterMembership;
-            const next = { ...previous, ...profile, id };
+            const next = { ...previous, ...profile, id, leaveStatus:record.leaveStatus || '' };
             next.sharedClassId = groups.get(scopeKey(profile))?.id;
             if (previous && previous.grade !== profile.grade &&
                 data.exams.some(exam=>!exam.sharedParticipants && participates(previous,exam))) {
@@ -175,7 +175,7 @@
                 next.rosterMembership = {version:1,archivedAt:null,includedExamIds:included,
                     excludedExamIds:data.exams.filter(exam=>!included.includes(exam.id)).map(exam=>exam.id)};
             }
-            if (!previous || pending.length || previous.sharedClassId !== next.sharedClassId || profileFields.some(field=>next[field]!==previous[field]) || oldMembership?.archivedAt != null) {
+            if (!previous || (previous.leaveStatus || '')!==next.leaveStatus || pending.length || previous.sharedClassId !== next.sharedClassId || profileFields.some(field=>next[field]!==previous[field]) || oldMembership?.archivedAt != null) {
                 changed.push({...next,_ts:Math.max(timestamp,(previous?._ts || 0)+1)});
             }
         }
@@ -208,6 +208,7 @@
         const classes = selected.map(({id,campus,grade,teachingClass,teachingCategory})=>
             ({id,campus,grade,teachingClass,teachingCategory}));
         const students = classes.flatMap(({id})=>Object.values(directory.classes[id].students)
+            .filter(student=>student.leaveStatus!=='long')
             .map(student=>({studentId:student.gakutenId,classId:id})));
         if (students.some(student=>!student.studentId) || new Set(students.map(student=>student.studentId)).size !== students.length) {
             throw Error('参试学生的共享身份有缺失或重复。');

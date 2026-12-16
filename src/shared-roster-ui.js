@@ -1,5 +1,11 @@
 (() => {
     const directory = window.gk2TeacherAccounts;
+    UI.prototype.toggleStudentLeave = async function(id) {
+        const student=this.store.state.data.students.find(s=>s.id===id);
+        if (!student) return;
+        await this.updStu(id,'leaveStatus',student.leaveStatus==='long' ? '' : 'long');
+        if (!directory.sharedDirectoryAvailable()) this.renderStudents();
+    };
     if (!directory.sharedDirectoryAvailable()) return;
     const actions = window.gk2SharedRoster;
     const auth = () => window.__gakutenAuth.getAuth();
@@ -257,7 +263,7 @@
 
     UI.prototype.updStu = function (id, field, value) {
         if (auth()?.sharedDirectory) {
-            if (!['name','adminClass'].includes(field)) {
+            if (!['name','adminClass','leaveStatus'].includes(field)) {
                 Utils.msg('班级变更请使用「批量调班」。','error');
                 this.renderStudents();
                 return false;
@@ -268,7 +274,7 @@
                 return saved;
             });
         }
-        if (!active() || !['name','adminClass','campus','teachingClass','grade'].includes(field)) {
+        if (!active() || !['name','adminClass','campus','teachingClass','grade','leaveStatus'].includes(field)) {
             return edit.call(this,id,field,value);
         }
         const student = this.store.state.data.students.find(item=>item.id===id);
