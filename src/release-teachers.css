@@ -546,3 +546,8 @@ dialog.gk2-roster-bulk-dialog.gk2-transfer-dialog.is-single {
     .gk2-transfer-current-class span { display: block; white-space: normal; }
     .gk2-transfer-current-class span + span::before { content: none; }
 }
+
+.gk2-navigation dialog.gk2-student-editor { width:min(560px,calc(100vw - 32px)); }
+.gk2-student-editor .gk2-roster-bulk-field { color:#475569; font-size:13px; font-weight:600; }
+.gk2-student-editor [role=alert] { margin:12px 0 0; font-size:13px; color:#a23b39; }
+.gk2-student-editor [role=alert]:empty { display:none; }

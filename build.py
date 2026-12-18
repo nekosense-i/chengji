@@ -388,8 +388,9 @@ def build(destination):
         field_anchor = f"""onchange="window.app.ui.updStu('${{s.id}}','{field}',this.value)""" + '"'
         if core.count(field_anchor) != 1:
             raise RuntimeError('Teacher roster scope field changed: ' + field)
+        hint = '请点击编辑修改日语班' if field == 'teachingClass' else '校区和年级由管理员维护'
         core = core.replace(field_anchor,
-                            "${sharedScopes ? 'readonly title=\"请使用批量调班\"' : ''} " + field_anchor, 1)
+                            "${sharedScopes ? 'readonly title=\"" + hint + "\"' : ''} " + field_anchor, 1)
     bulk_start = core.index("                openBulkEditStudents()")
     bulk_end = core.index("                editStudentGroup(kind, oldValue, campus",bulk_start)
     bulk = core[bulk_start:bulk_end]
@@ -515,7 +516,7 @@ def build(destination):
                         window.gk2TeacherAccounts.renderClasses(document.getElementById('sb-cls-panel'),auth,true);
                     }''',1)
     core = core.replace("""<td><button class="secondary btn--danger-outline" onclick="window.app.ui.delStu('""",
-                        """<td style="white-space:nowrap"><button class="secondary btn--inline-sm" onclick="window.app.ui.toggleStudentLeave('${s.id}')">${s.leaveStatus==='long'?'长期请假 · 恢复返校':'长期请假'}</button> <button class="secondary btn--danger-outline" onclick="window.app.ui.delStu('""",1)
+                        """<td style="white-space:nowrap">${sharedScopes ? `<button type="button" class="secondary btn--inline-sm" onclick="window.app.ui.editTeacherStudent(this.closest('tr').querySelector('.stu-checkbox').value)">编辑</button> ` : ''}<button class="secondary btn--inline-sm" onclick="window.app.ui.toggleStudentLeave('${s.id}')">${s.leaveStatus==='long'?'长期请假 · 恢复返校':'长期请假'}</button> <button class="secondary btn--danger-outline" onclick="window.app.ui.delStu('""",1)
     roster_start = core.index('                renderStudents()')
     roster_end = core.index('                    let html =',roster_start)
     roster = core[roster_start:roster_end]

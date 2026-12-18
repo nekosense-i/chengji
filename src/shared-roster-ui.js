@@ -417,6 +417,91 @@
         return active() ? update({kind:'import',rows}) : null;
     };
 
+    function transferTargets(from,classes) {
+        return ['gaokao','study-abroad'].includes(from.teachingCategory) ? classes.filter(item=>
+            item.id!==from.id && item.campus===from.campus && item.grade===from.grade &&
+            item.teachingCategory===from.teachingCategory) : [];
+    }
+
+    UI.prototype.editTeacherStudent = function (id) {
+        const identity=auth();
+        if (!identity?.sharedDirectory) return;
+        const current=this.currentRosterStudents().find(s=>s.id===id);
+        const classes=directory.classInfo(identity);
+        const from=current && classes.find(info=>info.campus===current.campus &&
+            info.grade===current.grade && info.teachingClass===current.teachingClass);
+        if (!from) return Utils.msg('名单已变化，请刷新后重试。','error');
+        const targets=transferTargets(from,this.teacherExamClasses ?? classes);
+        const dialog=document.createElement('dialog');
+        dialog.className='dialog-shell gk2-roster-bulk-dialog gk2-student-editor';
+        dialog.setAttribute('aria-labelledby','gk2-student-editor-title');
+        dialog.innerHTML=`
+            <header class="gk2-roster-dialog-header">
+                <div><h3 id="gk2-student-editor-title">编辑学生</h3><p></p></div>
+                <button type="button" class="secondary gk2-roster-dialog-close" aria-label="关闭">×</button>
+            </header>
+            <form>
+                <div class="gk2-roster-bulk-fields">
+                    <label class="gk2-roster-bulk-field">姓名<input name="studentName" maxlength="80" required></label>
+                    <label class="gk2-roster-bulk-field">行政班<input name="adminClass" maxlength="80"></label>
+                    <label class="gk2-roster-bulk-field">日语班<select name="target"></select></label>
+                    <label class="gk2-roster-bulk-field">在校状态<select name="leaveStatus">
+                        <option value="">在校</option><option value="long">长期请假</option>
+                    </select></label>
+                </div>
+                <p class="gk2-roster-bulk-note">${targets.length?'调班后，历史考试和积分仍归原班。':'暂无同校区、同年级、同教学类别的其他日语班。'}</p>
+                <p role="alert"></p>
+                <div class="dialog-footer"><button type="button" class="secondary">取消</button>
+                    <button type="submit" class="primary">保存修改</button></div>
+            </form>`;
+        dialog.querySelector('header p').textContent=from.campus+' · '+from.grade;
+        const form=dialog.querySelector('form'), f=form.elements, status=dialog.querySelector('[role=alert]');
+        f.studentName.value=current.name;
+        f.adminClass.value=current.adminClass || '';
+        f.leaveStatus.value=current.leaveStatus || '';
+        for (const info of [from,...targets]) f.target.add(new Option(info.teachingClass,info.id));
+        f.target.disabled=!targets.length;
+        let busy=false, pending;
+        dialog.querySelectorAll('[type=button]').forEach(button=>button.onclick=()=>dialog.close());
+        dialog.oncancel=event=>{if (busy) event.preventDefault();};
+        dialog.onclose=()=>dialog.remove();
+        form.onsubmit=async event=>{
+            event.preventDefault();
+            if (busy || identity.teacherId!==auth()?.teacherId) return;
+            if (!f.studentName.value.trim()) return status.textContent='请填写姓名';
+            const before={}, after={};
+            for (const [key,input] of [['name',f.studentName],['adminClass',f.adminClass],['leaveStatus',f.leaveStatus]]) {
+                const value=input.value.trim();
+                if (value!==(current[key] || '')) { before[key]=current[key] || ''; after[key]=value; }
+            }
+            const changed=Object.keys(after).length>0, toClassId=f.target.value;
+            if (!changed && toClassId===from.id) return status.textContent='学生资料没有变化';
+            busy=dialog.inert=true;
+            status.textContent='正在保存…';
+            try {
+                if (toClassId!==from.id) {
+                    const moves=[{studentId:id,fromClassId:from.id,toClassId,...(changed && {before,after})}];
+                    const key=JSON.stringify(moves);
+                    if (pending?.key!==key) pending={key,operationId:crypto.randomUUID()};
+                    await this.submitTeacherRosterTransfer(pending.operationId,moves,dialog);
+                    Utils.msg('学生资料已保存，调班完成。','success');
+                } else {
+                    const saved=await this.submitTeacherRosterMaintenance('edit-roster',[{studentId:id,classId:from.id,before,after}]);
+                    if (!saved) return status.textContent='保存未确认，请核对名单后重试。';
+                    dialog.close();
+                    this.renderStudents();
+                    Utils.msg('学生资料已保存。','success');
+                }
+            } catch (error) {
+                status.textContent=error.message;
+            } finally {
+                busy=dialog.inert=false;
+            }
+        };
+        document.body.append(dialog);
+        dialog.showModal();
+    };
+
     UI.prototype.openTeacherRosterTransfer = function () {
         const identity=auth();
         if (!identity?.sharedDirectory) return;
@@ -472,9 +557,7 @@
             if (!student || student.rosterMembership?.archivedAt!=null) continue;
             const from=byScope.get(JSON.stringify([student.campus,student.grade,student.teachingClass]));
             if (!from) continue;
-            const targets=['gaokao','study-abroad'].includes(from.teachingCategory) ? transferClasses.filter(item=>
-                item.id!==from.id && item.campus===from.campus && item.grade===from.grade &&
-                item.teachingCategory===from.teachingCategory) : [];
+            const targets=transferTargets(from,transferClasses);
             const current=[from.campus,from.grade,from.teachingClass].join(' · ');
             const select=document.createElement('select');
             select.add(new Option(targets.length ? '保持原班' : '无可调入班级',''));
