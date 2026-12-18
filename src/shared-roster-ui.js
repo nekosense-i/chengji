@@ -33,6 +33,22 @@
         return '同校区、同年级有可能重复的在册或历史档案，该记录可能超出你可查看的范围。请联系管理员核对「'+name+'」；若是同一人，请办理调班或恢复原档案。';
     }
 
+    // 考试归属按天计算，展示调班路径时补回同一天经过的中间班级。
+    const originalTransferSummary=Utils.getTransferSummary;
+    Utils.getTransferSummary = student => {
+        const identity=auth();
+        const roster=identity?.sharedDirectory ? directory.teacherRoster(identity)
+            : identity?.cloudAdmin ? window.app?.ui?.sharedAdminRoster : null;
+        const events=roster?.studentTransfers?.get(student?.id);
+        if (!events || !Utils.hasTransferred(student)) return originalTransferSummary(student);
+        return student.classHistory.flatMap((entry,index)=>{
+            const day=events.filter(event=>event.effectiveDate===entry.from && event.campus===entry.campus);
+            if (day.length>1 && day[0].fromClass===student.classHistory[index-1]?.teachingClass &&
+                day.at(-1).toClass===entry.teachingClass) return day.map(event=>event.toClass);
+            return [entry.teachingClass];
+        }).join(' → ');
+    };
+
     UI.prototype.currentRosterStudents = function () {
         const identity=auth();
         const members=identity?.sharedDirectory ? directory.teacherRoster(identity)?.studentScopes
@@ -93,7 +109,7 @@
         ui.sharedAdminRoster={
             revision:state.revision,
             classes:Object.values(state.classes).map(room=>room.info),
-            studentScopes:directory.rosterStudentScopes(state.classes),
+            ...directory.rosterStudentIndex(state.classes),
         };
         if (ui.cur==='students') { ui.initGlobalFilters();ui.renderStudents(); }
     }

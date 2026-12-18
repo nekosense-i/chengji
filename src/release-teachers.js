@@ -72,7 +72,7 @@
             ...user, revision,
             classInfo: Object.values(classes).map(({info}) => info),
             classes: Object.values(classes).map(({info}) => classKey(info.campus, info.grade, info.teachingClass)),
-            studentScopes: rosterStudentScopes(classes),
+            ...rosterStudentIndex(classes),
         };
     }
     function cloudScope(identity, teacher) {
@@ -95,11 +95,16 @@
         }
         return options;
     }
-    function rosterStudentScopes(classes) {
-        return new Map(Object.values(classes).flatMap(({info,students})=>{
+    function rosterStudentIndex(classes) {
+        const studentScopes=new Map(), studentTransfers=new Map();
+        for (const {info,students} of Object.values(classes)) {
             const scope=classKey(info.campus,info.grade,info.teachingClass);
-            return Object.values(students).map(row=>[row.gakutenId,scope]);
-        }));
+            for (const row of Object.values(students)) {
+                studentScopes.set(row.gakutenId,scope);
+                if (row.gakutenTransfers?.length>1) studentTransfers.set(row.gakutenId,row.gakutenTransfers);
+            }
+        }
+        return {studentScopes,studentTransfers};
     }
     window.gk2TeacherAccounts = {
         sharedDirectoryAvailable: useSharedDirectory,
@@ -177,7 +182,7 @@
         classInfo(identity) {
             return currentTeacher(identity)?.classInfo || [];
         },
-        rosterStudentScopes,
+        rosterStudentIndex,
         teacherRoster(identity) {
             return currentTeacher(identity);
         },
