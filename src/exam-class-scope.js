@@ -128,9 +128,110 @@
                 ? this.store.state.data.students.filter(student=>sharedExamStudent(student,exam,auth))
                 : original.call(this,exam);
             // Keep completed work accessible in earlier exams, without adding blank rows.
-            return rows.filter(student=>student.leaveStatus!=='long' || this.store.getScore(student.id,exam.id));
+            return rows.filter(student=>student.leaveStatus!=='long' || exam.temporaryStudentIds?.includes(student.id) || this.store.getScore(student.id,exam.id));
         };
     }
+    function temporaryCandidates(ui,exam) {
+        const auth=ui._getAuth(), frozen=exam.sharedParticipants;
+        const assigned=auth?.sharedDirectory ? window.gk2TeacherAccounts.classInfo(auth) : [];
+        const enrolled=new Set(frozen ? frozen.students.map(row=>row.studentId) : Object.keys(exam.teacherParticipants || {}));
+        const result=new Map();
+        for (const student of ui.store.state.data.students) {
+            if (student.rosterMembership?.archivedAt!=null || student.grade!==exam.grade ||
+                exam.temporaryStudentIds?.includes(student.id)) continue;
+            const sameClass=info=>info.campus===student.campus && info.grade===student.grade && info.teachingClass===student.teachingClass;
+            let room;
+            if (exam.teacherParticipants) {
+                room=assigned.find(info=>sameClass(info) && exam.temporaryClassIds?.includes(info.id));
+            } else if (frozen) {
+                if (auth?.mode!=='admin') continue;
+                room=frozen.classes.find(info=>student.sharedClassId ? info.id===student.sharedClassId : sameClass(info));
+            } else {
+                const eligible={...student,rosterMembership:null};
+                if (!Utils.canReadStudent(eligible,exam)) continue;
+                room=Utils.getClassForExam(student,exam);
+                if (room.campus!==student.campus || room.teachingClass!==student.teachingClass) continue;
+                if (Utils.canReadStudent(student,exam)) enrolled.add(student.id);
+            }
+            if (!room || enrolled.has(student.id) && (student.leaveStatus!=='long' || ui.store.getScore(student.id,exam.id))) continue;
+            result.set(student.id,{student,room});
+        }
+        return result;
+    }
+    UI.prototype.openTemporaryStudents = function(id) {
+        const findExam=()=>this.store.state.data.exams.find(e=>e.id===id);
+        const exam=findExam();
+        if (!exam || exam.archivedAt || exam.entryClosed || !this._examVisible(exam)) return;
+        const version=exam._ts, candidates=temporaryCandidates(this,exam);
+        if (!candidates.size) return Utils.msg('参试班级中没有可补加的学生');
+        const dialog=document.createElement('dialog');
+        dialog.id='temporary-exam-students';
+        dialog.className='dialog-shell gk2-roster-bulk-dialog';
+        dialog.setAttribute('aria-labelledby','temporary-exam-title');
+        dialog.innerHTML=`
+          <header class="gk2-roster-dialog-header">
+            <div><h3 id="temporary-exam-title">临时参试</h3><p></p></div>
+            <button type="button" class="secondary gk2-roster-dialog-close" aria-label="关闭">×</button>
+          </header>
+          <form>
+            <div class="temporary-list"></div>
+            <p class="gk2-roster-bulk-note">仅加入本次考试，保留原有请假状态。成绩正常计入统计。</p>
+            <div class="dialog-footer"><button type="button" class="secondary">取消</button>
+              <button type="submit" class="primary" disabled>加入本次考试</button></div>
+          </form>`;
+        dialog.querySelector('header p').textContent=exam.name+' · '+exam.date;
+        const form=dialog.querySelector('form'), submit=form.querySelector('[type=submit]');
+        for (const {student,room} of candidates.values()) {
+            const label=document.createElement('label');
+            label.innerHTML='<input type="checkbox" name="student"><strong></strong><span></span><small></small>';
+            label.firstElementChild.value=student.id;
+            label.querySelector('strong').textContent=student.name;
+            label.querySelector('span').textContent=[room.campus,room.teachingClass,student.adminClass].filter(Boolean).join(' · ');
+            label.querySelector('small').textContent=student.leaveStatus==='long'?'长期请假':'未在本场名单';
+            form.firstElementChild.append(label);
+        }
+        const selected=()=>new FormData(form).getAll('student');
+        form.onchange=()=>{ submit.disabled=!selected().length; };
+        dialog.querySelectorAll('[type=button]').forEach(button=>button.onclick=()=>dialog.close());
+        dialog.onclose=()=>dialog.remove();
+        form.onsubmit=async event=>{
+            event.preventDefault();
+            const current=findExam(), ids=selected();
+            if (!ids.length || submit.disabled) return;
+            const available=current && temporaryCandidates(this,current);
+            if (!current || current._ts!==version || current.archivedAt || current.entryClosed || !this._examVisible(current) ||
+                ids.some(key=>!available.has(key) || available.get(key).room.id!==candidates.get(key).room.id)) {
+                dialog.close();
+                return Utils.msg('考试或名单已变化，请重新选择','error');
+            }
+            if (this._getAuth()?.sharedDirectory) {
+                submit.disabled=true;
+                await this.submitTeacherExamChange({action:'add-exam-students',examId:id,expectedVersion:version,studentIds:ids},dialog);
+                submit.disabled=false;
+                return;
+            }
+            this.store.pushSnapshot();
+            for (const key of ids) {
+                const {student,room}=available.get(key);
+                const rows=current.sharedParticipants?.students;
+                if (rows) {
+                    if (!rows.some(row=>row.studentId===key)) rows.push({studentId:key,classId:room.id});
+                } else if (student.rosterMembership?.excludedExamIds.includes(id)) {
+                    student.rosterMembership.excludedExamIds=student.rosterMembership.excludedExamIds.filter(eid=>eid!==id);
+                    student._ts=Math.max(Date.now(),(student._ts || 0)+1);
+                }
+            }
+            current.temporaryStudentIds=[...(current.temporaryStudentIds || []),...ids];
+            current._ts=Math.max(Date.now(),(current._ts || 0)+1);
+            this.store.markAsUnsaved();
+            this.store.save();
+            dialog.close();
+            this.refresh();
+            Utils.msg('已将 '+ids.length+' 人加入本次考试');
+        };
+        document.body.append(dialog);
+        dialog.showModal();
+    };
     // Exams without a frozen roster use the existing per-student exclusions.
     UI.prototype.excludeLeaveStudents = function(exam) {
         if (exam.sharedParticipants) return;

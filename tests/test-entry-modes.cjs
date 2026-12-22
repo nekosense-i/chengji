@@ -11,6 +11,20 @@ fixture.data.scores = [];
 Object.assign(fixture.data.exams[0], { entryMode: 'count', maxTotal: 80, types: [
     { name: 'A', max: 30, questionCount: 20 }, { name: 'B', max: 50, manualScore: true }
 ] });
+if (process.env.ENTRY_GUEST_ONLY) {
+    const [leave,returned] = fixture.data.students;
+    leave.leaveStatus = 'long';
+    if (process.env.ENTRY_GUEST_ONLY==='shared') {
+        const {campus,grade,teachingClass}=leave;
+        fixture.data.exams[0].sharedParticipants={
+            classes:[{id:'room',campus,grade,teachingClass,teachingCategory:'gaokao'}],
+            students:fixture.data.students.slice(2).map(s=>({studentId:s.id,classId:'room'}))
+        };
+    }
+    for (const student of [leave,returned]) student.rosterMembership = {
+        version:1,archivedAt:null,includedExamIds:[],excludedExamIds:['fixture-exam','another-exam']
+    };
+}
 const errors = [];
 const web = http.createServer((req, res) => {
     const file = path.resolve(site, '.' + new URL(req.url, 'http://local').pathname);
@@ -54,6 +68,35 @@ const web = http.createServer((req, res) => {
             await page.locator('#gk2-entry-mode-toggle').click();
             await page.locator(`[data-entry-mode-choice="${mode}"]`).click();
             await page.mouse.move(800, 700);
+        }
+
+        if (process.env.ENTRY_GUEST_ONLY) {
+            assert.equal(await field('A').count(),0);
+            await menu();
+            await page.getByRole('button',{name:'临时参试'}).click({timeout:2500});
+            const dialog=page.locator('#temporary-exam-students');
+            await dialog.getByRole('checkbox').first().check({timeout:3000});
+            await dialog.getByRole('checkbox').nth(1).check();
+            if (process.env.GUEST_SCREEN) await dialog.screenshot({path:process.env.GUEST_SCREEN});
+            await dialog.getByRole('button',{name:/加入本次考试/}).click();
+            await field('A').waitFor({timeout:3000});
+            await data();
+            await page.reload(); await ready(page);
+            await field('A').waitFor({timeout:3000});
+            assert.ok(await page.locator('input[data-sid="partial"]').count());
+            await edit('A','3'); await field('A').blur();
+            await data();
+            assert.equal((await record()).details.A,4.5);
+            const saved=JSON.parse(await data());
+            assert.equal(saved.students.find(s=>s.id==='zero').leaveStatus,'long');
+            if (process.env.ENTRY_GUEST_ONLY==='shared') {
+                const rows=saved.exams[0].sharedParticipants.students;
+                assert.equal(rows.length,fixture.data.students.length);
+                assert.equal(rows.find(row=>row.studentId==='zero').classId,'room');
+            } else assert.deepEqual(saved.students.find(s=>s.id==='zero').rosterMembership.excludedExamIds,['another-exam']);
+            assert.deepEqual(errors,[]);
+            console.log('PASS temporary participation, reload, score and unchanged leave');
+            return;
         }
 
         if (process.env.ENTRY_PASTE_ONLY) {

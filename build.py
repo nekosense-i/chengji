@@ -892,7 +892,7 @@ def build(destination):
     mode_menu = [line for line in features.splitlines() if line.startswith('    if(hasCountTypes){')]
     if len(mode_menu) != 1:
         raise RuntimeError('Production entry mode menu anchor changed')
-    features = features.replace(mode_menu[0], '    if(hasCountTypes)more.body.append(ui.createExamEntryModeControl(activeExam));', 1)
+    features = features.replace(mode_menu[0], '    if(hasCountTypes)more.body.append(ui.createExamEntryModeControl(activeExam));\n    if(activeExam && !activeExam.archivedAt && !activeExam.entryClosed)more.body.append(button("临时参试",()=>ui.openTemporaryStudents(activeExam.id)));', 1)
     for old, new in [
         ('function configureEntryMenu(more){', 'function configureEntryMenu(more){\n  window.app.ui.configureExamEntryMenu(more.root);'),
         ("countInput?record?.questionCounts?.[input.dataset.field]", "countInput?ui._getSavedEntryInputValue(input,record)"),
