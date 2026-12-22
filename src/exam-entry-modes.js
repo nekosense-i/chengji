@@ -137,6 +137,31 @@
         body.style.right = (bounds.left - left) + 'px';
     }
     UI.prototype.configureExamEntryMenu = function(root) {
+        const body = root.querySelector('.gk2-action-menu-body');
+        const quickSettings = body.querySelector('#gk2-entry-quickfill-settings');
+        const icons = new Map([
+            ['临时参试', 'users'], ['导入成绩单（新建 / 合并）', 'clipboard'],
+            ['成绩单格式说明', 'file'], ['清空指定班级成绩…', 'reset'], ['删除本场考试…', 'trash']
+        ]);
+        for (const action of body.querySelectorAll(':scope > button')) {
+            const icon = icons.get(action.textContent.trim());
+            if (!icon) continue;
+            action.insertAdjacentHTML('afterbegin', window.gk2IconMarkup(icon));
+            if (icon === 'users') quickSettings.after(action);
+            if (icon === 'reset' || icon === 'trash') action.classList.add('entry-destructive');
+        }
+        const help = body.querySelector('.gk2-task-help');
+        if (help?.textContent) {
+            const tips = document.createElement('details');
+            tips.className = 'entry-tips';
+            tips.innerHTML = '<summary>录入快捷键与提示' + window.gk2IconMarkup('chevron-down') + '</summary>';
+            for (const text of help.textContent.split(' · ')) {
+                const line = document.createElement('p');
+                line.textContent = text;
+                tips.append(line);
+            }
+            help.replaceWith(tips);
+        }
         root.addEventListener('toggle', () => {
             if (root.open) positionEntryMenu(root);
             else root.querySelectorAll('.gk2-entry-mode-section [aria-expanded]').forEach(button => {
