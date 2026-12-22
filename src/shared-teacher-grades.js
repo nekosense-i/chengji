@@ -19,21 +19,28 @@
                 const from = oldValue ?? null, to = newValue ?? null;
                 if (from !== to) result.push({studentId,examId,field,part,before:from,after:to});
             };
+            const sectionStart = result.length;
             for (const field of sectionFields) {
                 const oldValues = previous?.[field] || {}, newValues = next?.[field] || {};
                 for (const part of new Set([...Object.keys(oldValues),...Object.keys(newValues)])) {
                     add(field,part,oldValues[part],newValues[part]);
                 }
             }
+            const sectionChanged = result.length !== sectionStart;
             for (const field of plainFields) {
                 // Older local startup code fills in false without a teacher edit.
                 if (field === 'examAbsent' && previous?.[field] == null && next?.[field] === false && !next._fieldTs?.__examAbsent) continue;
                 add(field,undefined,previous?.[field],next?.[field]);
             }
-            if(next?._totalMode==='manual-v1'&&result.some(change=>change.studentId===studentId&&change.examId===examId&&sectionFields.includes(change.field))&&!result.some(change=>change.studentId===studentId&&change.examId===examId&&change.field==='_totalMode'))result.push({studentId,examId,field:'_totalMode',before:previous?._totalMode??null,after:'manual-v1'});
-            if (next && next._totalMode !== 'details-v1' &&
-                (!Object.keys(next.details || {}).length || previous && next.total !== previous.total &&
-                    JSON.stringify(next.details) === JSON.stringify(previous.details))) {
+            // An empty row created for a target carries a placeholder zero. Sending
+            // it as a standalone total makes the server infer a manual override.
+            const manual = next?._totalMode === 'manual-v1';
+            if (manual && previous?._totalMode === 'manual-v1' && sectionChanged) {
+                result.push({studentId,examId,field:'_totalMode',before:'manual-v1',after:'manual-v1'});
+            }
+            if (manual || (next && !next._totalMode && next.total !== 0 &&
+                (!Object.keys(next.details || {}).length || previous &&
+                    JSON.stringify(next.details) === JSON.stringify(previous.details)))) {
                 add('total',undefined,previous?.total,next.total);
             }
         }
@@ -152,7 +159,10 @@
                 const score = cloudScores.get(key(change));
                 const value = change.part === undefined ? score?.[change.field] : score?.[change.field]?.[change.part];
                 const writable = canSubmit(change,students,exams,scopes);
-                if ((value ?? null) === change.after && (score || writable)) continue;
+                // The server needs the unchanged manual mode alongside edited sections.
+                const keepManual = change.field === '_totalMode' && change.after === 'manual-v1' &&
+                    change.before === 'manual-v1' && writable;
+                if (!keepManual && (value ?? null) === change.after && (score || writable)) continue;
                 if (writable) changes.push(change);
                 else heldChanges.push(change);
             }

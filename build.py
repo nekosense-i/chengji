@@ -83,6 +83,7 @@ def teacher_tools(core, features):
                             // undo last change""")
     core = once(core, "undoBtn.removeEventListener('click', undoLast);",
                 "undoBtn.removeEventListener('click', undoLast); previewBody.removeEventListener('input', onPreviewInput);")
+    core = once(core, 'rec.total = 0;', "rec.total = 0; rec._totalMode = 'details-v1'; rec._fieldTs.__total = Date.now();")
     # Filtered-out rows must never receive pasted values or bulk edits.
     for name in ('allRows', 'rows'):
         core = once(core, f"const {name} = Array.from(tbody.querySelectorAll('tr'));",
