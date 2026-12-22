@@ -524,8 +524,15 @@ body.gk2-navigation #view-exams tr[data-gk2-entry-student] .score-input:focus{bo
 body.gk2-navigation #view-exams table.gk2-entry-score-table tr[data-gk2-entry-student]:focus-within>td,body.gk2-navigation #view-exams .gk2-entry-score-table thead th.p-col{background:#edf4ff!important;color:#2359ac!important}
 #view-exams tr[data-gk2-entry-student]:focus-within td:first-child{box-shadow:inset 3px 0 #5882da!important}
 #view-exams .gk2-entry-total-cell{position:relative}
-#view-exams [data-total-choice].p-match{display:inline-flex!important;align-items:center;justify-content:center;padding:0!important;width:20px;height:23px;font-size:0!important;vertical-align:middle;margin-left:1px}
-#view-exams [data-total-choice].p-match:after{content:'⌄';font:600 15px/1 system-ui;color:#6c7b93}
+#view-exams [data-total-choice]{display:block;margin:3px auto 0;font-size:12px;line-height:1.5;white-space:normal}
+#gk2-exam-operations .entry-special button{width:100%;margin-top:6px}
+.gk2-app dialog.gk2-total-dialog{width:min(410px,calc(100vw - 32px));background:var(--surface-1,#fff)}
+.gk2-total-dialog .gk2-drill-body{display:grid;gap:14px}
+.gk2-total-dialog label{display:grid;gap:6px;font-weight:600}
+.gk2-total-dialog :is(select,input){width:100%;min-width:0;box-sizing:border-box}
+.gk2-total-dialog p{margin:0;line-height:1.6;font-size:13px}
+.gk2-total-dialog [hidden],.gk2-total-dialog [role=status]:empty{display:none}
+.gk2-total-dialog [role=status]{color:var(--danger,#b42318)}
 #view-exams .gk2-entry-total-cell [id^=delta-] span{font-size:12px!important;font-weight:500!important}
 #view-exams .gk2-entry-total-cell .text-danger{color:#a74b44!important}
 #view-exams .score-cell-needs-check:after{top:9px!important;right:8px!important}

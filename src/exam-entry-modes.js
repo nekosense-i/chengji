@@ -150,6 +150,16 @@
             if (icon === 'users') quickSettings.after(action);
             if (icon === 'reset' || icon === 'trash') action.classList.add('entry-destructive');
         }
+        const special = document.createElement('details');
+        special.className = 'entry-tips entry-special';
+        special.innerHTML = '<summary>特殊操作' + window.gk2IconMarkup('chevron-down') +
+            '</summary><button type="button" class="secondary">调整人工总分…</button>';
+        special.querySelector('button').onclick = () => {
+            root.open = false;
+            this.chooseScoreTotal(null, window.gk2.entryExamId || this.store.state.currentExamId);
+        };
+        body.append(special);
+        root.addEventListener('toggle', () => { if (!root.open) special.open = false; });
         const help = body.querySelector('.gk2-task-help');
         if (help?.textContent) {
             const tips = document.createElement('details');

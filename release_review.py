@@ -17,7 +17,7 @@ def core_fixes(core):
     # Explicit manual totals remain intentional on subsequent detail changes.
     old="r.total = this._calculateExamEntryTotal(r, exam);\n                    r._totalMode = 'details-v1';"
     if core.count(old) != 2: raise RuntimeError('Entry total anchors changed')
-    core=core.replace(old,"if(r._totalMode!=='manual-v1'){r.total = this._calculateExamEntryTotal(r, exam);r._totalMode='details-v1';} else this._setScoreWarning(inputEl, '采用人工总分 '+r.total+'；分项合计 '+this._calculateExamEntryTotal(r,exam));\n                    r._fieldTs.__total=Date.now();")
+    core=core.replace(old,"if(r._totalMode!=='manual-v1'){r.total = this._calculateExamEntryTotal(r, exam);r._totalMode='details-v1';}\n                    r._fieldTs.__total=Date.now();")
     # The external prompt contains numeric results and generic section labels only.
     start=core.index('\t\t                _buildAISummaryPrompt(')
     end=core.index('\n\t                async _generateAISummaryComment',start)
