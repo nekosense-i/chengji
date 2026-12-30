@@ -351,6 +351,23 @@ def build(destination):
     core_path = re.search(r'assets/app/core\.[a-f0-9]+\.js', html)[0]
     core = (ROOT / core_path).read_text()
     core = add_jlpt_analysis_export(core)
+    start = core.index('                _buildScoreExportFilename(')
+    end = core.index('                _setAnalysisTableFillMode(', start)
+    export = core[start:end].replace("}.xls`", "}.xlsx`")
+    for method, source, title in [('exportClassScoreListExcel', 'html', '成绩速报'),
+                                  ('exportDetailTableExcel', 'htmlStr', '成绩分析表')]:
+        export = export.replace(f' {method}() {{', f' async {method}() {{')
+        old = f"const blob = new Blob([{source}], {{ type: 'application/vnd.ms-excel' }});"
+        if export.count(old) != 1:
+            raise RuntimeError('Score workbook anchor changed: ' + method)
+        name = re.search(r"\.download = (this\._buildScoreExportFilename\('" + title + r"'.*?\));", export)[1]
+        export = export.replace(name, 'filename')
+        export = export.replace(old, f"""const filename = {name};
+                    if (!await window.gk2Dependencies.ensure('xlsx')) return;
+                    const blob = buildScoreWorkbook({source}, '{title}');""")
+    export = export.replace('this.exportDetailTableExcel();', 'return this.exportDetailTableExcel();')
+    export = export.replace('// 6. 通过 Blob 将 HTML 推送下载为 .xls 文件', '// 6. 导出 XLSX 工作簿')
+    core = core[:start] + export + core[end:] + '\n' + (ROOT / 'src/score-workbook.js').read_text()
     local_write_start = core.index(' Store.prototype.writeLocalState=function(){')
     local_write_end = core.index(' // hasUnsavedChanges also spans', local_write_start)
     core = core[:local_write_start] + (ROOT / 'src/cross-tab-save.js').read_text() + core[local_write_end:]
