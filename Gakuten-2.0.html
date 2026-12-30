@@ -13,7 +13,7 @@ html.gk2-starting #gk2-startup{position:fixed;inset:0;z-index:2147483647;display
 #gk2-startup button[hidden]{display:none!important}
 #gk2-startup ~ .gk2-dependency-status,.gk2-dependency-status{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483646;padding:10px 18px;border:1px solid #d8dce9;border-radius:10px;background:#fff;color:#475569;box-shadow:0 4px 20px #0001;font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;pointer-events:none}
 </style>
-<script src="assets/app/environment.86c3265cf28a6280.js"></script>
+<script src="assets/app/environment.54fcbaaf16472a27.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src https://sync.nekosensei.cn https: http://127.0.0.1:* http://localhost:*; frame-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'self'">
@@ -86,7 +86,7 @@ window.gk2IconMarkup = function(name) {
     <script defer src="assets/echarts.min.js"></script>
     <script src="assets/lz-string.min.js"></script>
     <script src="assets/app/foundation.1f22fdb81c82e1c6.js"></script>
-    <link rel="stylesheet" href="assets/app/styles.e2bfc964a6acb958.css">
+    <link rel="stylesheet" href="assets/app/styles.ec59022697896063.css">
     
     
 
@@ -804,7 +804,7 @@ window.gk2IconMarkup = function(name) {
             <h3 class="dialog-title" style="font-size:16px;">粘贴预览 - 编辑并确认要写入的成绩</h3>
             <div class="dialog-note">可在表格内编辑，勾选“自动截断超分”将在确认时截断超额值。</div>
         </div>
-        <div id="paste-preview-body" class="dialog-input-list" style="max-height:420px; margin-bottom:12px;"></div>
+        <div id="paste-preview-body" class="dialog-input-list" data-gk2-static-table style="max-height:420px; margin-bottom:12px;"></div>
         <div id="paste-preview-overmax" class="dialog-warning" style="margin-bottom:8px;"></div>
         <div class="flex-row items-center gap-md mb-md">
             <label style="font-size:13px;"><input type="checkbox" id="paste-preview-truncate"> 自动截断超分</label>
@@ -829,8 +829,8 @@ window.gk2IconMarkup = function(name) {
         </div>
     </dialog>
 
-    <script src="assets/app/core.6867581f62a0d956.js"></script>
-<script src="assets/app/features.ced4217a2a3bacfa.js"></script>
+    <script src="assets/app/core.1c70ec59deaec0b3.js"></script>
+<script src="assets/app/features.282715f7d3ecf372.js"></script>
 <script type="application/gakuten-lazy" data-gk2-lazy-js="migration" data-src="assets/app/migration.a544b6186a27763f.js"></script>
 <script type="application/gakuten-lazy" data-gk2-lazy-js="comparison" data-src="assets/app/comparison.6d87b8341bdffaad.js"></script>
 </body>

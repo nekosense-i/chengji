@@ -77,7 +77,9 @@
   let state;
   if(issues.includes('absent-with-values'))state='invalid';
   else if(record?.examAbsent===true)state='absent';
-  else if(record?.isEstimated===true||(total===0&&record?._totalMode!=='manual-v1'&&!Object.keys(record?.details||{}).length&&numeric(record?.estimatedTotal)))state='estimated';
+  else if(record?.isEstimated===true)state='estimated';
+  else if(total===0&&record._totalMode!=='manual-v1'&&!Object.keys(record.details||{}).length&&numeric(record.estimatedTotal))
+   state=record.estimatedTotal>0?'estimated':'missing';
   else if(!record)state='missing';
   else if(issues.some(issue=>/^(invalid-|above-|unknown-type:)/.test(issue))||(record._totalMode!=='manual-v1'&&issues.includes('total-detail-mismatch')))state='invalid';
   else if(allTypes)state='complete';

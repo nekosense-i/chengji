@@ -1,3 +1,8 @@
+/* Keep the actual mapping selects interactive instead of cloning this header. */
+#paste-preview-body thead th { position: sticky; top: -10px; z-index: 1; background: #fafafa; }
+#paste-preview-confirm:disabled { opacity: .45; cursor: not-allowed; }
+#paste-preview-modal label:has(#paste-preview-truncate) { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
 /* All top-level exam operations share the same outer height. */
 #gk2-exam-operations > .gk2-action-menu-body > button,
 #gk2-exam-operations .gk2-entry-quickfill-menu-control,

@@ -2,7 +2,16 @@
 (() => {
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const absent=v=>['缺考','缺','缺席','absent','/','-','——'].includes(String(v??'').trim().toLowerCase());
- const I=window.gk2Import={};
+ const I=window.gk2Import={absent};
+ // Legacy estimates cover every populated section. Retain untouched predictions
+ // until the teacher replaces or clears each one, even across saves.
+ I.confirmDetails=function(record,fields){
+  if(!record.isEstimated)return;
+  const pending=(record.estimatedFields ?? Object.keys(record.details))
+   .filter(name=>record.details[name]!=null && record.details[name]!=='' && !fields.includes(name));
+  if(pending.length)record.estimatedFields=pending;
+  else {delete record.estimatedFields;record.isEstimated=false;}
+ };
  I.scoreText=value=>Number.isFinite(Number(value))?Number(value).toFixed(1):'—';
  I.stage=function(headers,rows,exam,roster,scores){
   const errors=[],issues=[],updates=[],types=[],seen=new Set();
@@ -23,7 +32,9 @@
     next.examAbsent=false;if(next._totalMode!=='manual-v1'){next._totalMode='details-v1';next.total=exam.types.concat(types.filter(t=>!exam.types.some(old=>old.name===t.name))).reduce((sum,t)=>sum+(Number(next.details[t.name])||0),0);}
    }
    if(bad)return;if(!changed){issues.push(`${prefix}：成绩均为空，保留原记录。`);return;}
-   updates.push({student,old,next,absent:allAbsent,fields:allAbsent?[]:types.filter(t=>String(row[t.raw]??'').trim()!=='').map(t=>t.name)});
+   const fields=allAbsent?[]:types.filter(t=>String(row[t.raw]??'').trim()!=='').map(t=>t.name);
+   I.confirmDetails(next,fields);
+   updates.push({student,old,next,absent:allAbsent,fields});
   });
   // If two differently labelled rows resolve to one student, reject all of that student's rows.
   const duplicates=new Set();const seenIds=new Set();rows.forEach(row=>{const name=String(row['姓名']??'').trim(),campus=String(row['校区']??'').trim(),cls=String(row['日语班']??'').trim();const matches=roster.filter(s=>s.name===name&&(!campus||[s.campus,s.examCampus].includes(campus))&&(!cls||[s.teachingClass,s.examClass].includes(cls)));if(matches.length===1){const id=matches[0].id;if(seenIds.has(id))duplicates.add(id);seenIds.add(id);}});

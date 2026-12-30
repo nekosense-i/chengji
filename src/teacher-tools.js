@@ -320,7 +320,7 @@
                   .filter((t) => !gk2Statistics.typeValue(r, e, t).valid)
                   .map((t) => t.name)
                   .join('、')
-            : st,
+            : st === '预估' && r.estimatedFields?.length ? '仍为预估：' + r.estimatedFields.join('、') : st,
         );
       }
       if (st === '有效零分') msg.push('有效零分，请核对');

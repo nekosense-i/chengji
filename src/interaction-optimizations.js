@@ -92,7 +92,9 @@
         button.className = 'secondary';
         button.textContent = `撤销本次操作（${applied.length} 条）`;
         button.style.cssText = 'position:fixed;z-index:100;right:22px;bottom:22px;box-shadow:0 5px 22px rgba(20,35,60,.2);';
-        const host = focusInput?.closest('.gk2-sticky-table-shell') || focusInput?.closest('.table-scroll-container') || document.body;
+        // A pasted absence rebuilds the table before this callback runs.
+        const anchor = focusInput?.isConnected ? focusInput : document.getElementById('t-' + applied[0].input.dataset.sid);
+        const host = anchor?.closest('.gk2-sticky-table-shell') || anchor?.closest('.table-scroll-container') || document.body;
         host.appendChild(button);
         if (focusInput?.isConnected) focusInput.focus({ preventScroll: true });
         button.addEventListener('click', () => {
@@ -141,6 +143,11 @@
         if (!confirm) return;
         const modal = document.getElementById('paste-preview-modal');
         updatePasteSummary(modal);
+        if (confirm.disabled) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return;
+        }
         const previewInputs = Array.from(modal?.querySelectorAll('.preview-input') || []);
         const records = new Map();
         previewInputs.forEach(preview => {
@@ -169,7 +176,23 @@
         if (!note) return;
         const inputs = Array.from(modal.querySelectorAll('.preview-input'));
         const first = inputs[0];
+        // All rows share one mapping. Check the resolved columns, including manual remaps.
+        const targets = new Set(), repeated = new Set();
+        for (const input of first?.closest('tr').querySelectorAll('.preview-input') || []) {
+            const cell = Number(input.dataset.targetCell);
+            if (cell < 0 || !input.dataset.sid) continue;
+            if (targets.has(cell)) repeated.add(input.dataset.field || '教师目标分');
+            targets.add(cell);
+        }
+        modal.querySelector('#paste-preview-confirm').disabled = repeated.size > 0;
         const exam = window.app?.store?.state?.data?.exams?.find(item => item.id === first?.dataset.eid);
+        const skipped = new Set();
+        for (const row of modal.querySelectorAll('#paste-preview-body tbody tr')) {
+            const marks = [...row.querySelectorAll('.preview-input')].filter(i =>
+                i.dataset.sid && i.dataset.type === 'detail' && Number(i.dataset.targetCell) >= 0 && window.gk2Import.absent(i.value));
+            if (marks.length && !exam?.types.every(t => marks.some(i => i.dataset.field === t.name)))
+                marks.forEach(i => skipped.add(i));
+        }
         const students = [...new Set(inputs.map(input => input.dataset.sid).filter(Boolean))];
         const rows = Array.from(new Set(inputs.map(input => input.dataset.targetRow)));
         const duplicates = new Set();
@@ -179,7 +202,7 @@
             if (name && window.app?.store?.state?.data?.students?.filter(student => student.name === name && student.rosterMembership?.archivedAt == null).length > 1) duplicates.add(name);
         });
         const overwriteCount = inputs.filter(input => {
-            if (!input.value.trim() || Number(input.dataset.targetCell) < 0) return false;
+            if (skipped.has(input) || !input.value.trim() || Number(input.dataset.targetCell) < 0) return false;
             const record = window.app?.store?.getScore(input.dataset.sid, input.dataset.eid);
             const field = input.dataset.field;
             return input.dataset.type === 'estimated' ? record?.estimatedTotal != null && Number(record.estimatedTotal) !== 0 : record?.details?.[field] != null && record.details[field] !== '';
@@ -191,7 +214,9 @@
             return student ? `${classAtExam.campus || student.campus || ''} / ${student.grade || ''} / ${classAtExam.teachingClass || '未分日语班'}` : '';
         }).filter(Boolean))];
         const summary = `目标考试：${exam?.name || '未识别'}；班级：${classes.join('、') || '未匹配'}；学生匹配顺序：${studentNames.join(' → ') || '存在未匹配学生'}；覆盖 ${overwriteCount} 格`;
-        if (!note.textContent.startsWith('目标考试：')) note.textContent = `${summary}。${note.textContent}`;
+        if (note.textContent.startsWith('预览 ')) note.dataset.preview = note.textContent;
+        const description = `${summary}。${note.dataset.preview || ''}`;
+        if (note.textContent !== description) note.textContent = description;
         modal.dataset.gk2DuplicateNames = [...duplicates].join('、');
         modal.dataset.gk2NoMatch = String(inputs.some(input => !input.dataset.sid));
         let flags = modal.querySelector('#gk2-paste-review-flags');
@@ -204,14 +229,24 @@
         const overmax = inputs.filter(input => Number(input.value) > Number(input.dataset.max || 0) && Number(input.dataset.max || 0) > 0).length;
         const unmapped = inputs.filter(input => input.dataset.targetCell === '-9999').length;
         const unmatched = inputs.filter(input => !input.dataset.sid).length;
-        const flagText = [overmax && `超分 ${overmax} 格`, unmatched && `无匹配 ${unmatched} 格`, unmapped && `未映射 ${unmapped} 格`, duplicates.size && `重名歧义：${[...duplicates].join('、')}`].filter(Boolean).join('；') || '未发现超分、无匹配或重名歧义';
+        const flagText = [repeated.size && `重复映射：${[...repeated].join('、')}。请调整列映射或选择“不映射”。`,
+            skipped.size && `已跳过 ${skipped.size} 个局部缺考标记，保留原分。所有题型均标记缺考才会整场缺考。`,
+            overmax && `超分 ${overmax} 格`, unmatched && `无匹配 ${unmatched} 格`, unmapped && `未映射 ${unmapped} 格`, duplicates.size && `重名歧义：${[...duplicates].join('、')}`].filter(Boolean).join('；') || '未发现超分、无匹配或重名歧义';
         if (flags.textContent !== flagText) flags.textContent = flagText;
     };
 
     const pasteModal = document.getElementById('paste-preview-modal');
     if (pasteModal) {
+        pasteModal.addEventListener('change', event => {
+            if (event.target.matches('select[data-col]')) updatePasteSummary(pasteModal);
+        });
         new MutationObserver(() => updatePasteSummary(pasteModal)).observe(pasteModal, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
-        pasteModal.addEventListener('input', () => { pasteModal.querySelectorAll('#paste-preview-note').forEach(note => { if (note.textContent.startsWith('目标考试：')) note.textContent = ''; }); });
+        pasteModal.addEventListener('input', event => {
+            if (event.target.matches('.preview-input')) updatePasteSummary(pasteModal);
+        });
+        pasteModal.addEventListener('click', event => {
+            if (event.target.closest('#paste-preview-undo')) updatePasteSummary(pasteModal);
+        });
     }
 
     const truncate = document.getElementById('paste-preview-truncate');

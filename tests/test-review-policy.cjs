@@ -5,6 +5,15 @@ const {statistics,comparisonSummary}=(()=>{const {statistics}=require(path.join(
 const sandbox={window:{}};vm.runInNewContext(fs.readFileSync(path.join(root,'src/release-statistics.js'),'utf8').split('})(globalThis);')[0]+'})(globalThis);',sandbox);const client=sandbox.gk2Statistics;
 const exam={id:'e',name:'虚构考试',date:'2026-11-01',grade:'2024级',maxTotal:100,types:[{name:'听力',max:50},{name:'阅读',max:50}]};
 const plain=value=>JSON.parse(JSON.stringify(value));
+test('clearing details with no target is missing, while a positive target or explicit estimate stays estimated',()=>{
+ for(const policy of [client,statistics]){
+  const row={details:{},total:0,estimatedTotal:0,_totalMode:'details-v1'};
+  assert.equal(policy.inspect(row,exam).state,'missing');
+  assert.equal(policy.inspect({...row,estimatedTotal:60},exam).state,'estimated');
+  assert.equal(policy.inspect({...row,isEstimated:true},exam).state,'estimated');
+  assert.equal(policy.inspect({...row,_totalMode:'manual-v1'},exam).state,'historical-total-only');
+ }
+});
 test('admin roster applies teacher transfer history even when the student returns on the same day',()=>{
  const roster=require('../src/shared-roster');
  const campus='虚构校区',grade='2024级',teachingClass='甲班',id='student';

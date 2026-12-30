@@ -4,7 +4,9 @@
     const key = score => JSON.stringify([score.studentId,score.examId]);
     const cell = ({studentId,examId,field,part}) => JSON.stringify([studentId,examId,field,part]);
     const sectionFields = ['details','questionCounts'];
-    const plainFields = ['estimatedTotal','examAbsent','_totalMode'];
+    const plainFields = ['estimatedTotal','examAbsent','isEstimated','estimatedFields','_totalMode'];
+    const sameValue = (a,b) => a === b || (Array.isArray(a) && Array.isArray(b) &&
+        a.length === b.length && a.every((field,i) => field === b[i]));
     let inFlight, timer, conflict, lastCloudContent, examWriteVersion = 0, refreshAfterSync = false;
     const meter = {state:'busy',error:'',lastPushedAt:0};
 
@@ -17,7 +19,7 @@
             const {studentId,examId} = next || previous;
             const add = (field, part, oldValue, newValue) => {
                 const from = oldValue ?? null, to = newValue ?? null;
-                if (from !== to) result.push({studentId,examId,field,part,before:from,after:to});
+                if (!sameValue(from,to)) result.push({studentId,examId,field,part,before:from,after:to});
             };
             const sectionStart = result.length;
             for (const field of sectionFields) {
@@ -28,6 +30,7 @@
             }
             const sectionChanged = result.length !== sectionStart;
             for (const field of plainFields) {
+                if (field === 'isEstimated' && !previous?.isEstimated && !next?.isEstimated) continue;
                 // Older local startup code fills in false without a teacher edit.
                 if (field === 'examAbsent' && previous?.[field] == null && next?.[field] === false && !next._fieldTs?.__examAbsent) continue;
                 add(field,undefined,previous?.[field],next?.[field]);
@@ -162,7 +165,7 @@
                 // The server needs the unchanged manual mode alongside edited sections.
                 const keepManual = change.field === '_totalMode' && change.after === 'manual-v1' &&
                     change.before === 'manual-v1' && writable;
-                if (!keepManual && (value ?? null) === change.after && (score || writable)) continue;
+                if (!keepManual && sameValue(value ?? null,change.after) && (score || writable)) continue;
                 if (writable) changes.push(change);
                 else heldChanges.push(change);
             }

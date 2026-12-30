@@ -48,6 +48,10 @@ def teacher_tools(core, features):
                     unit.setAttribute('aria-hidden', 'true');
                     fragment.appendChild(unit);""", '')
     # Clipboard row positions must match the roster, including blank scores.
+    number = r'normalized.match(/[+-]?\d+(?:\.\d+)?/)'
+    if core.count(number) != 3:
+        raise RuntimeError('Single-cell, preview or confirmed score parsing changed')
+    core = core.replace(number, r'normalized.match(/[+-]?(?:\d+(?:\.\d+)?|\.\d+)/)')
     core = once(core, r"raw.split(/\r\n|\n|\r/).filter(r => r.length > 0)",
                 r"raw.replace(/(?:\r\n|\n|\r)$/, '').split(/\r\n|\n|\r/)")
     core = once(core, "if (rows.length === 1 && maxCols === 1) {",
@@ -59,8 +63,9 @@ def teacher_tools(core, features):
                 "const tci = headerMap ? -1 : startTd.cellIndex + c;")
     core = once(core, "if (pi.dataset.entryKind !== 'count' || !String(pi.value || '').trim()) return false;",
                 "if (!pi.dataset.sid || Number(pi.dataset.targetCell) < 0 || pi.dataset.entryKind !== 'count' || !pi.value.trim() || isAbsentToken(pi.value)) return false;")
-    core = once(core, "detailInputs.every(pi => pi.dataset.scoreAbsentToken === '1')",
-                "detailInputs.every(pi => isAbsentToken(pi.value))")
+    core = once(core, "detailInputs.length > 0 && detailInputs.every(pi => pi.dataset.scoreAbsentToken === '1')",
+                """exam.types.length && exam.types.every(type => detailInputs.some(pi =>
+                                        pi.dataset.sid && pi.dataset.field === type.name && isAbsentToken(pi.value)))""")
     core = once(core, "this.toggleExamAbsent(statusDot.dataset.sid, statusDot.dataset.eid || eid, true);",
                 "// Apply absences after scores because marking absent rebuilds the table.")
     core = once(core, """                                cleanup();
@@ -75,6 +80,11 @@ def teacher_tools(core, features):
 
                             const onCancel""")
     core = once(core, "previewBody.addEventListener('input', (ev) => {", "const onPreviewInput = (ev) => {")
+    # A preview cell keeps its own edit history when its destination changes.
+    preview_key = '${pi.dataset.targetRow}-${pi.dataset.targetCell}-${pi.dataset.eid}'
+    if core.count(preview_key) != 2:
+        raise RuntimeError('Paste preview undo keys changed')
+    core = core.replace(preview_key, '${pi.dataset.targetRow}-${pi.closest("td").cellIndex}')
     core = once(core, """                            });
 
                             // undo last change""", """                            };
@@ -83,7 +93,6 @@ def teacher_tools(core, features):
                             // undo last change""")
     core = once(core, "undoBtn.removeEventListener('click', undoLast);",
                 "undoBtn.removeEventListener('click', undoLast); previewBody.removeEventListener('input', onPreviewInput);")
-    core = once(core, 'rec.total = 0;', "rec.total = 0; rec._totalMode = 'details-v1'; rec._fieldTs.__total = Date.now();")
     # Filtered-out rows must never receive pasted values or bulk edits.
     for name in ('allRows', 'rows'):
         core = once(core, f"const {name} = Array.from(tbody.querySelectorAll('tr'));",
@@ -91,7 +100,24 @@ def teacher_tools(core, features):
     core = core.replace("wrapper.querySelectorAll('tr[data-gk2-entry-student]')",
                         "wrapper.querySelectorAll('tr[data-gk2-entry-student]:not(.tt-hide)')")
     core = once(core, "if (String(input.value || '').trim() !== '') return;",
-                "if (input.closest('tr.tt-hide') || String(input.value || '').trim() !== '') return;")
+                """if (input.closest('tr.tt-hide') || String(input.value || '').trim() !== '') return;
+                        // A score without an exact whole-question equivalent has a blank count input.
+                        if (isCount && this.store.getScore(input.dataset.sid, eid)?.details?.[field] != null) return;""")
+    # Only the edited section is confirmed. Teacher targets are independent.
+    for anchor in ('this._syncCorrectCountFromScore(r,exam?.types?.find(t=>t.name===tn));',
+                   'r.details[tn] = Math.round((score + Number.EPSILON) * 100) / 100;\n                    }'):
+        core = once(core, anchor, anchor + """
+                    if (r.isEstimated) window.gk2Import.confirmDetails(r, [tn]);""")
+    core = once(core, 'rec.total = 0;', "rec.total = 0; rec._totalMode = 'details-v1'; rec._fieldTs.__total = Date.now();")
+    core = once(core, 'rec.examAbsent = isAbsent;', '''rec.examAbsent = isAbsent;
+                        if (isAbsent && rec.isEstimated) { rec.isEstimated = false; delete rec.estimatedFields; }''')
+    # Keep the flag independent from unrelated edits in the local delta and merge.
+    stamp = "['examAbsent','__examAbsent']"
+    if core.count(stamp) != 2:
+        raise RuntimeError('Score version fields changed')
+    core = core.replace(stamp, stamp + ",['isEstimated','__isEstimated'],['estimatedFields','__estimatedFields']")
+    features = once(features, 'rec.estimatedTotal=0;rec.examAbsent=false;rec.isEstimated=false;',
+                    "rec.estimatedTotal=0;rec.examAbsent=false;rec.isEstimated=false;delete rec.estimatedFields;rec._totalMode='details-v1';")
     core = once(core, '为【${field}】所有空单元格填充', '为【${field}】当前显示的空单元格填充')
     core = once(core, 'studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},',
                 'classAtExam:Utils.getClassForExam, studentForExam(s,exam){return !!exam&&Utils.canReadStudent(s,exam);},')

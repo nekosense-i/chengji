@@ -7,7 +7,9 @@ const site = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/statistics.json')));
 fixture.globalFocus = { campuses: [], grades: [], phases: [], tClasses: [], tags: [] };
 fixture.currentExamId = 'fixture-exam';
-fixture.data.scores = [];
+fixture.data.scores = process.env.ENTRY_PASTE_ONLY
+    ? [{ ...fixture.data.scores.find(r => r.studentId === 'estimated'), details: { A: 30, B: 50 }, total: 80 }]
+    : [];
 Object.assign(fixture.data.exams[0], { entryMode: 'count', maxTotal: 80, types: [
     { name: 'A', max: 30, questionCount: 20 }, { name: 'B', max: 50, manualScore: true }
 ] });
@@ -61,7 +63,8 @@ const web = http.createServer((req, res) => {
         async function edit(name, value) { await field(name).fill(''); if (value) await field(name).pressSequentially(value); }
         const record = () => page.evaluate(() => structuredClone(app.store.getScore('zero', 'fixture-exam')));
         const footer = () => field('A').evaluate(input => [...input.closest('table').querySelector('.gk2-entry-stats tr').cells].map(cell => cell.textContent));
-        const data = () => page.evaluate(() => JSON.stringify(app.store.state.data));
+        // Read after pending saves so assertions can include the field timestamps.
+        const data = () => page.evaluate(() => app.store.withLocalWriteLock(() => JSON.stringify(app.store.state.data)));
         const menu = async () => { await page.locator('#gk2-exam-operations > summary').click(); };
         async function choose(mode) {
             await menu();
@@ -100,7 +103,7 @@ const web = http.createServer((req, res) => {
         }
 
         if (process.env.ENTRY_PASTE_ONLY) {
-            const paste = text => field('A').evaluate((input, text) => {
+            const paste = (text, target = field('A')) => target.evaluate((input, text) => {
                 const data = new DataTransfer();
                 data.setData('text', text);
                 input.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }));
@@ -130,6 +133,31 @@ const web = http.createServer((req, res) => {
             await edit('B', '13');
             await page.locator('#gk2-entry-local-undo').click({ timeout: 3000 });
             assert.equal((await record()).details.B, 13);
+            await paste('B\n-');
+            assert.match(await page.locator('#gk2-paste-review-flags').innerText(), /跳过 1 个局部缺考/);
+            await preview.first().fill('14');
+            assert.match(await page.locator('#paste-preview-note').innerText(), /覆盖 1 格/);
+            await page.locator('#paste-preview-undo').click();
+            assert.match(await page.locator('#paste-preview-note').innerText(), /覆盖 0 格。预览 1 行/);
+            assert.match(await page.locator('#gk2-paste-review-flags').innerText(), /跳过 1 个局部缺考/);
+            await confirm();
+            assert.deepEqual((await record()).details, { A: 30, B: 13 });
+            assert.equal((await record()).examAbsent, false);
+            await paste('A\tA\n6\t9');
+            assert.equal(await page.locator('#paste-preview-confirm').isDisabled(), true);
+            assert.match(await page.locator('#gk2-paste-review-flags').innerText(), /重复映射/);
+            await page.locator('#paste-map-col-1').selectOption('1');
+            await preview.last().fill('25');
+            await page.locator('#paste-preview-undo').click();
+            assert.equal(await preview.last().inputValue(), '9');
+            await confirm();
+            assert.deepEqual((await record()).details, { A: 21, B: 9 });
+            await field('A').focus();
+            await paste('缺考\t缺考');
+            await confirm();
+            assert.equal((await record()).examAbsent, true);
+            await page.locator('#gk2-entry-local-undo').click({ timeout: 3000 });
+            assert.deepEqual((await record()).details, { A: 21, B: 9 });
             await paste('缺考\t缺考');
             await confirm();
             assert.equal((await record()).examAbsent, true);
@@ -143,6 +171,56 @@ const web = http.createServer((req, res) => {
             assert.equal(await chip.getAttribute('aria-pressed'), 'false');
             console.log('PASS filter survives a progress refresh and search reveals a hidden absent student.');
             console.log('PASS paste alignment, header mapping, wrong-count undo, edited and confirmed absences.');
+            console.log('PASS partial absence preserves scores, duplicate mapping blocks until fixed, full absence can be undone.');
+            const estimated = name => page.locator(`input[data-sid="estimated"][data-field="${name}"]`).first();
+            const readState = () => page.evaluate(() => {
+                const r = app.store.getScore('estimated', 'fixture-exam');
+                return [r.total, r.estimatedTotal, gk2.scoreState(r, app.store.state.data.exams[0])];
+            });
+            const imported = await page.evaluate(() => {
+                const {students, exams:[exam], scores} = app.store.state.data;
+                const stage = (field, value, records) => gk2Import.stage(['姓名',field],
+                    [{姓名:'虚构学生4',[field]:value}],exam,students,records).updates[0].next;
+                const first = stage('A(30)',6,scores);
+                const second = stage('B(50)',0,[first]);
+                return [first.details.B, gk2.scoreState(first,exam), second.total, gk2.scoreState(second,exam)];
+            });
+            assert.deepEqual(imported,[50,'预估',6,'已录入']);
+            await paste('A\n4', estimated('A'));
+            await confirm();
+            assert.deepEqual(await readState(), [74, 40, '预估']);
+            await page.locator('#gk2-entry-local-undo').click({timeout:3000});
+            assert.deepEqual(await readState(), [80, 40, '预估']);
+            await estimated('A').fill('4');
+            await page.waitForFunction(() => !app.store.hasUnsavedChanges);
+            await page.reload(); await ready(page);
+            assert.deepEqual(await readState(), [74, 40, '预估']);
+            assert.equal(await estimated('B').inputValue(),'50');
+            await page.locator('#p-check').click();
+            assert.match(await page.locator('#tt-dialog').innerText(), /仍为预估：B/);
+            await page.locator('#tt-dialog .tt-close').click();
+            await estimated('B').fill('');
+            await estimated('B').pressSequentially('33');
+            assert.deepEqual(await readState(), [57, 40, '已录入']);
+            await page.waitForFunction(() => !app.store.hasUnsavedChanges);
+            await page.reload(); await ready(page);
+            assert.deepEqual(await readState(), [57, 40, '已录入']);
+            console.log('PASS replacing an estimate with actual scores retains the target and survives reload.');
+            await choose('score');
+            const empty = page.locator('input[data-sid="partial"][data-field="A"]').first();
+            await empty.focus();
+            await paste('.5', empty);
+            const partial = () => page.evaluate(() => structuredClone(app.store.getScore('partial', 'fixture-exam')));
+            assert.equal((await partial()).details.A, 0.5);
+            await paste('A\n.75', empty);
+            await confirm();
+            assert.equal((await partial()).details.A, 0.75);
+            await empty.fill('');
+            await empty.blur();
+            await page.waitForFunction(() => document.querySelector('[data-tt-state="未录入"] b')?.textContent === '7');
+            await page.locator('[data-tt-state="未录入"]').first().click();
+            assert(await empty.isVisible());
+            console.log('PASS leading decimal paste and cleared row in missing-score filter.');
             assert.deepEqual(errors, []);
             return;
         }
@@ -170,12 +248,12 @@ const web = http.createServer((req, res) => {
         assert.equal((await record()).details.A, 0);
         assert.equal((await record()).questionCounts.A, 0);
         assert.match((await footer())[2], /均分 0.0/);
-        const valid = await record();
+        const valid = await data();
         await field('A').evaluate(input => { input.value = '21'; input.dispatchEvent(new Event('input', { bubbles: true })); });
         assert.equal(await field('A').getAttribute('aria-invalid'), 'true');
         await field('A').blur();
         assert.equal(await field('A').inputValue(), '20');
-        assert.deepEqual(await record(), valid);
+        assert.equal(await data(), valid);
         await field('A').fill('');
         assert.equal((await record()).details.A, undefined);
         assert.equal((await record()).questionCounts.A, undefined);
@@ -212,7 +290,13 @@ const web = http.createServer((req, res) => {
         assert.equal(await field('A').inputValue(), '');
         assert.equal(await field('A').getAttribute('placeholder'), '保留原分');
         assert.equal(await data(), preserved);
-        assert.match(await field('A').locator('..').innerText(), /12.1分/);
+        assert.equal(await field('A').locator('..').locator('[data-gk2-count-score]').innerText(), '12.1');
+        await page.locator('input[data-sid="partial"][data-field="A"]').first().fill('');
+        page.once('dialog', dialog => dialog.accept('5'));
+        await field('A').evaluate(input => input.closest('table').querySelector('.gk2-entry-type-quickfill').click());
+        assert.equal((await record()).details.A, 12.1);
+        assert.equal(await field('A').getAttribute('placeholder'), '保留原分');
+        assert.equal(await page.evaluate(() => app.store.getScore('partial', 'fixture-exam').details.A), 22.5);
         console.log('PASS three-mode round trips preserve scores, including scores without whole-question equivalents.');
 
         await menu();
