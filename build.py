@@ -1004,6 +1004,9 @@ def build(destination):
     statistics_new=f'assets/app/environment.{hashlib.sha256(statistics.encode()).hexdigest()[:16]}.js'
     html=html.replace(statistics_path,statistics_new)
     generated[statistics_new]=statistics
+    environment = (ROOT / 'src/browser-compat.js').read_text() + '\n' + environment
+    core = core.replace('structuredClone(', 'window.gk2CloneRecord(')
+    styles += '\n' + (ROOT / 'src/browser-compat.css').read_text()
     comparison_path=re.search(r'assets/app/comparison\.[a-f0-9]+\.js',html)[0]
     comparison=comparison_fixes((ROOT/comparison_path).read_text())
     comparison_new=f'assets/app/comparison.{hashlib.sha256(comparison.encode()).hexdigest()[:16]}.js'

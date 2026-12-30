@@ -36,6 +36,30 @@ def core_fixes(core):
     return core
 
 def comparison_fixes(source):
+    # This panel is created once and reused across analysis views.
+    source=source.replace("filterPanel?.matches(':popover-open')", "filtersOpen()").replace("filterPanel.matches(':popover-open')", "filtersOpen()")
+    source=replace_one(source,"filterPanel.setAttribute('popover','auto');","""if (nativePopover) filterPanel.setAttribute('popover','auto');
+  else {
+   filterPanel.hidden=true;
+   document.addEventListener('pointerdown',event=>{
+    if(filtersOpen()&&!filterPanel.contains(event.target)&&!filterTrigger?.contains(event.target))api.closeFilters();
+   },true);
+   document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'&&filtersOpen()){event.preventDefault();api.closeFilters(true);}
+   },true);
+  }""")
+    source=replace_one(source,'filterPanel.hidePopover();','setFiltersOpen(false);')
+    source=replace_one(source,'filterPanel.showPopover();','setFiltersOpen(true);')
+    source=replace_one(source,' function positionFilters(){',""" const nativePopover=typeof HTMLElement.prototype.showPopover==='function';
+ function filtersOpen(){
+  return !!filterPanel && (nativePopover ? filterPanel.matches(':popover-open') : !filterPanel.hidden);
+ }
+ function setFiltersOpen(open){
+  if(nativePopover) return open ? filterPanel.showPopover() : filterPanel.hidePopover();
+  filterPanel.hidden=!open;
+  filterTrigger?.setAttribute('aria-expanded',String(open));
+ }
+ function positionFilters(){""")
     source=replace_one(source,'const students=data.students||[],records=new Map();', "const students=[...(data.students||[])],known=new Set(students.map(s=>s.id)),records=new Map();for(const exam of data.exams||[])for(const row of exam.sharedParticipants?.students||[]){if(known.has(row.studentId))continue;const place=exam.sharedParticipants.classes.find(c=>c.id===row.classId);if(place){students.push({id:row.studentId,grade:exam.grade,...place,id:row.studentId});known.add(row.studentId);}}")
     source=replace_one(source,"return ['complete','partial','absent'].includes(value)?value:'missing';",'return value;')
     source=replace_one(source,"return students.filter(s=>authorized(s)&&policy.isStudentInExam(s,exam)&&(!exam.grade||s.grade===exam.grade)).map(student=>({student,place:at(student,exam),record:records.get(JSON.stringify([exam.id,student.id]))}))", "const frozen=exam.sharedParticipants;const membership=frozen?new Map(frozen.students.map(row=>[row.studentId,frozen.classes.find(c=>c.id===row.classId)])):null;\n   return students.filter(s=>authorized(s)&&(membership?membership.has(s.id):policy.isStudentInExam(s,exam)&&(!exam.grade||s.grade===exam.grade))).map(student=>({student,place:membership?{...membership.get(student.id),historical:true}:at(student,exam),record:records.get(JSON.stringify([exam.id,student.id]))})).filter(r=>membership||!exam.classScope||exam.classScope.includes(JSON.stringify([r.place.campus,r.place.teachingClass])))")

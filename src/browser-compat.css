@@ -1,0 +1,17 @@
+/* Height constraints for embedded classroom browsers with a fixed viewport. */
+@supports not (height: 100dvh) {
+    body.gk2-app, .gk2-app .gk2-sidebar, .gk2-app .main-content { height:100vh; }
+    .gk2-navigation.gk2-comfort .main-content { height:100vh !important; }
+    .gk2-app dialog, .gk2-app #gk2-sync-dialog, .gk2-navigation .gk2-current-exam-popover,
+    .gk2-inspector, .gk2-navigation .gk2-action-menu-body { max-height:calc(100vh - 32px); overflow:auto; }
+    .gk2-app #modal-student-profile.student-profile-dialog:not(.profile-export-mode) { height:100vh !important; max-height:100vh !important; }
+    .gk2-navigation #compare-advanced-panel { max-height:calc(100vh - 120px); overflow:auto; }
+}
+@supports not selector(:has(*)) {
+    body:not(.gk2-entry-keyboard-navigation) #flat-exam-container tr:focus-within td { background-color:rgba(239,246,255,.4) !important; }
+    body.gk2-navigation[data-gk2-page="exams"] #gk2-header-context { margin-left:auto !important; }
+    .gk2-app .pill, .gk2-app .auto-calc-badge { white-space:nowrap; }
+    body.gk2-comparing #view-analysis>.content-body { padding:16px !important; }
+}
+#gk2-comparison #gkc-filter-popover[hidden] { display:none !important; }
+#gk2-comparison #gkc-filter-popover:not([popover]) { z-index:1000; }
